@@ -156,7 +156,8 @@ def show_report(
 
 
 def compare_metrics(
-    result: dict, period: str, rows: list[DailyStatistics], *, vat_known: bool, goals_known: bool
+    result: dict, period: str, rows: list[DailyStatistics], *,
+    date_scope: str, vat_known: bool, goals_known: bool,
 ) -> None:
     for metric in METRICS:
         key = f"{period}_{metric}"
@@ -171,8 +172,10 @@ def compare_metrics(
             update_check(result, key, "unconfirmed", "no_values")
             continue
         choice = choose(
-            f"{METRIC_LABELS[metric]} совпадают с кабинетом по каждой дате?",
-            "Совпадают с учётом точности отображения.",
+            f"{METRIC_LABELS[metric]} {date_scope}. Значение в консоли и в кабинете совпадает?"
+            if period == "yesterday"
+            else f"{METRIC_LABELS[metric]} {date_scope}. Значения в консоли и в кабинете совпадают?",
+            "Да, совпадение подтверждено с учётом точности отображения.",
             "Есть расхождение.",
         )
         if choice == 1:
@@ -265,14 +268,18 @@ def verify_statistics(
                     report_error(result, f"{period}_report", error)
                     continue
                 update_check(result, f"{period}_report", "passed")
+                dates = str(end) if first == end else f"{first} — {end}"
+                date_scope = f"за {end}" if first == end else "по каждой дате периода"
                 print(
-                    f"\n{PERIOD_LABELS[period]} ({first} — {end} по Москве). "
-                    "В «Мастере отчётов» выставьте эти даты, разбивку по дням и показатели "
+                    f"\n{PERIOD_LABELS[period]} ({dates} по Москве). "
+                    f"В «Мастере отчётов» выставьте {dates}, разбивку по дням и показатели "
                     "«Показы», «Клики», «Расход» и «Конверсии»."
                 )
                 show_report(rows, first, end, info.currency, vat or "excluded")
-                if vat is None or not goals_known:
-                    print("Показатели с неподтверждёнными настройками показаны для справки.")
+                if vat is None:
+                    print("Расход показан для справки, так как режим НДС не подтверждён.")
+                if not goals_known:
+                    print("Конверсии показаны для справки, так как их настройки не подтверждены.")
                 scope = choose(
                     "В кабинете совпадают аккаунт, даты, группировка по дням и валюта? "
                     "Проверьте отсутствие фильтров по кампаниям и учёт скидки подписки.",
@@ -280,8 +287,14 @@ def verify_statistics(
                 )
                 if scope == 1:
                     update_check(result, f"{period}_scope", "passed")
+                    print(
+                        f"Теперь сравните каждую метрику {date_scope}. "
+                        "Если значение уже сверили и оно совпало, введите 1 на вопросе о метрике. "
+                        "Enter оставляет её неподтверждённой."
+                    )
                     compare_metrics(
-                        result, period, rows, vat_known=vat is not None, goals_known=goals_known,
+                        result, period, rows, date_scope=date_scope,
+                        vat_known=vat is not None, goals_known=goals_known,
                     )
                 else:
                     update_check(result, f"{period}_scope", "unconfirmed", "scope_unconfirmed")
