@@ -27,6 +27,7 @@ MOSCOW = ZoneInfo("Europe/Moscow")
 TITLES = {"daily": "Ежедневная сводка", "weekly": "Недельный отчёт"}
 VAT_LABELS = {"included": "с НДС", "excluded": "без НДС"}
 METRICS = {"impressions": "Показы", "clicks": "Клики", "cost": "Расход"}
+CHROMIUM_INSTALL_COMMAND = "uv run --locked --extra reports playwright install chromium"
 
 
 @dataclass(frozen=True)
@@ -143,7 +144,10 @@ def render_png(html: str, chromium_path: str | None, *, width: int = 480) -> byt
         from playwright.sync_api import Error as BrowserError
         from playwright.sync_api import sync_playwright
     except ImportError:
-        raise RuntimeError("Установите зависимости отчётов через uv run --extra reports.") from None
+        raise RuntimeError(
+            "Установите зависимости отчётов и Chromium в PowerShell\n"
+            f"{CHROMIUM_INSTALL_COMMAND}"
+        ) from None
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=chromium_path)
@@ -156,8 +160,8 @@ def render_png(html: str, chromium_path: str | None, *, width: int = 480) -> byt
                 browser.close()
     except BrowserError:
         raise RuntimeError(
-            "Не удалось сформировать PNG. Проверьте Chromium командой "
-            "uv run --extra reports playwright install chromium."
+            "Не удалось сформировать PNG. Установите Chromium в PowerShell\n"
+            f"{CHROMIUM_INSTALL_COMMAND}"
         ) from None
 
 

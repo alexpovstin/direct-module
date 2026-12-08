@@ -88,6 +88,7 @@ summary { cursor: pointer; color: var(--blue); }
 .notice {
   margin: 0 0 1rem;
   padding: .65rem .85rem;
+  white-space: pre-line;
   border-radius: .38rem;
   background: #e6f5ec;
   color: #205b3a;
