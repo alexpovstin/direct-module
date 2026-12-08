@@ -50,7 +50,6 @@ const financialOps = ["get_balance", "get_spending", "get_financial_summary"];
 const discoveries = new Map();
 const liveSummaries = new Map();
 const edits = {organization: null, account: null};
-let permissionAccount = null;
 let selectedContact = null;
 let navigation = 0;
 let fieldSequence = 0;
@@ -340,9 +339,10 @@ function organizationDetails(data, organization) {
       button("Изменить", async () => { selectedContact = item.id; await render(); })]), "Контактов пока нет."),
       contactForm(organization, contacts.find(item => item.id === selectedContact))),
     panel("Доступ к данным", ...data.accounts.filter(item => item.organization_id === organization.id).map(item =>
-      button("Настроить права для " + item.login, async () => {
-        permissionAccount = item.id;
-        location.hash = "permissions";
+      button("Открыть карточку " + item.login, async () => {
+        edits.account = item.id;
+        accountOrganization = "all";
+        location.hash = "accounts";
       })), node("p", {}, "Права действуют на конкретный рекламный аккаунт.")),
     refs.length ? panel("Строки исходной таблицы", node("p", {},
       "Полная копия зашифрована. Номера строк помогают найти исходные сведения при восстановлении архива."),
@@ -361,58 +361,186 @@ function people(data) {
   node("a", {href: "#organizations"}, "К организациям")));
 }
 
-function accounts(data) {
-  const current = data.accounts.find(row => row.id === edits.account);
-  const organizationField = selected => field("Организация в Direct Module",
-    select("organization", organizationChoices(data), selected),
-    "Список берётся из раздела «Организации». Привязку можно добавить позже.");
-  const createOrganization = !data.organizations.length
-    ? node("a", {href: "#organizations"}, "Добавить организацию") : null;
-  const linkForm = current ? null : form("Проверить и добавить", [
-    field("Подключение", select("connection", data.connections.map(item => [item.id, item.name]))),
-    field("Логин в Яндекс Директе", input("login", "", {maxlength: 255}),
-      "Оставьте поле пустым, чтобы добавить аккаунт, на который выдан токен этого подключения."),
-    organizationField(),
-  ], async values => {
-    await request("/accounts", "POST", {
-      connection_id: Number(values.get("connection")), login: values.get("login") || null,
-      organization_id: Number(values.get("organization")) || null,
-    });
-    await render();
-    notify("Аккаунт добавлен.");
+const accountRoutes = {
+  own: "Аккаунт владельца токена", agency: "Подключение агентства",
+  managed: "Подключение с управляющим доступом",
+};
+const accessStates = {
+  confirmed: "Подтверждено", denied: "Отказано", unknown: "Не подтверждено",
+  unsupported: "Недоступно через модуль",
+};
+let accountOrganization = "all";
+let accountConnection = null;
+
+function accountAccess(data, account, connection) {
+  const tests = [
+    ["identity", "Аккаунт и тип рекламодателя", "Clients.get", "check_connection", connection.id],
+    ["reports", "Чтение статистики", "Reports API", "get_spending", account.id],
+    ["balance", "Чтение баланса", "Live 4", "get_balance", account.id],
+  ];
+  return table(["Проверка", "Источник", "Результат", ""], tests.map(
+    ([key, title, source, permission, target]) => {
+      const check = account.checks[key];
+      const unsupported = key === "balance" && account.route === "managed";
+      const available = hasGrants(data, target, [permission]);
+      const state = unsupported ? "unsupported" : check?.status;
+      const label = {
+        identity: "Проверить аккаунт", reports: "Проверить статистику", balance: "Проверить баланс",
+      }[key];
+      const verify = async () => {
+        await request("/accounts/" + account.id + "/verify/" + key, "POST");
+        await render();
+        notify("Результат проверки обновлён.");
+      };
+      return [
+        title, source,
+        node("div", {}, badge(state || "unknown", accessStates[state] || "Не проверено"),
+          check?.checked_at ? node("small", {}, displayDate(check.checked_at)) : null,
+          check?.diagnostic ? node("small", {class: "diagnostics"}, diagnostic(check.diagnostic)) : null),
+        unsupported ? null : available ? button(label, verify)
+          : key === "identity" ? button("Разрешить проверку аккаунта",
+            () => grantSet(target, [permission])) : "Выдайте разрешение веб-панели ниже.",
+      ];
+    }), "");
+}
+
+function accountPermissions(data, account) {
+  return table(["Операция", ...Object.values(principalLabels)], financialOps.map(operation => [
+    operations[operation],
+    ...Object.keys(principalLabels).map(principal => {
+      const granted = data.permissions.some(item => item.principal === principal
+        && item.operation === operation && item.target_id === account.id);
+      return node("div", {}, node("span", {}, granted ? "Разрешено" : "Закрыто"),
+        node("div", {}, button(granted ? "Отозвать" : "Разрешить", async () => {
+          await writeGrants(principal, [operation], account.id, !granted);
+          liveSummaries.delete(account.id);
+          await render();
+          notify("Разрешение обновлено.");
+        })));
+    }),
+  ]), "");
+}
+
+function accountCard(data, account) {
+  const connection = data.connections.find(item => item.id === account.connection_id);
+  const identity = account.checks.identity?.identity;
+  const agency = account.route === "agency" && connection.identity?.kind === "AGENCY"
+    ? connection.identity.login : null;
+  const organization = field("Организация", select("organization", organizationChoices(data),
+    account.organization_id ?? ""));
+  return panel(account.login,
+    node("dl", {class: "account-facts"}, [
+      ["Организация", labelFor(data.organizations, account.organization_id)],
+      ["ID в Директе", String(account.yandex_client_id)],
+      ["Тип по данным Яндекса", yandexTypes[identity?.kind] || "Ещё не подтверждён"],
+      ["Маршрут доступа", accountRoutes[account.route]],
+      ["Подключение", connection.name],
+      ["Выбранный сценарий", connectionTypes[connection.kind]],
+      ["Проверка подключения", connectionStatus[connection.status]
+        + (connection.checked_at ? " · " + displayDate(connection.checked_at) : "")],
+      ["Валюта", account.currency || "—"],
+      ...(agency ? [["Логин агентства", agency]] : []),
+      ...(identity?.chief_login ? [["Главный представитель", identity.chief_login]] : []),
+      ...(account.login.startsWith("porg-") ? [["Вход", "Организация Яндекс ID (porg)"]] : []),
+    ].map(([label, value]) => node("div", {}, node("dt", {}, label), node("dd", {}, value)))),
+    connection.diagnostic ? node("p", {class: "diagnostics"}, diagnostic(connection.diagnostic)) : null,
+    hasGrants(data, connection.id, ["check_connection"])
+      ? button("Проверить подключение", () => verifyConnection(connection.id))
+      : button("Разрешить проверку подключения", () => grantSet(connection.id, ["check_connection"])),
+    node("h3", {}, "Доступ в Яндексе"), accountAccess(data, account, connection),
+    node("h3", {}, "Разрешения Direct Module"), accountPermissions(data, account),
+    node("details", {}, node("summary", {}, "Организация и общий счёт"),
+      form("Сохранить настройки", [
+        organization,
+        field("ID общего счёта", input("shared", account.shared_account_id,
+          {type: "number", min: 1, step: 1}), "Укажите его, если Яндекс вернул несколько счетов."),
+        field("НДС в сумме баланса", select("vat", vatOptions, account.balance_vat)),
+      ], async values => {
+        await request("/accounts/" + account.id, "PUT", {
+          organization_id: Number(values.get("organization")) || null,
+          shared_account_id: Number(values.get("shared")) || null,
+          balance_vat: values.get("vat"),
+        });
+        liveSummaries.delete(account.id);
+        accountOrganization = "all";
+        await render();
+        notify("Настройки сохранены.");
+      })));
+}
+
+function accountSetup(data) {
+  const source = data.connections.find(item => item.id === accountConnection) || data.connections[0];
+  const connection = select("connection", data.connections.map(item => [item.id, item.name]),
+    source?.id);
+  connection.addEventListener("change", () => {
+    accountConnection = Number(connection.value);
+    render();
   });
-  const editor = current ? form("Сохранить настройки", [
-    organizationField(current.organization_id),
-    node("details", {}, node("summary", {}, "Настройки общего счёта"),
-      field("ID общего счёта", input("shared", current.shared_account_id, {type: "number", min: 1, step: 1}),
-        "Номер счёта в Директе. Укажите его, если Яндекс вернул несколько счетов."),
-      field("НДС в сумме баланса", select("vat", vatOptions, current.balance_vat),
-        "НДС — налог на добавленную стоимость. Для прогноза баланс и расходы должны учитывать налог одинаково. При сомнении выберите «Неизвестно».")),
-  ], async values => {
-    await request("/accounts/" + current.id, "PUT", {
-      organization_id: Number(values.get("organization")) || null,
-      shared_account_id: Number(values.get("shared")) || null,
-      balance_vat: values.get("vat"),
-    });
-    liveSummaries.delete(current.id);
-    edits.account = null;
+  const result = discoveries.get(source?.id);
+  const permitted = source && hasGrants(data, source.id, ["discover_accounts"]);
+  const selectedOrg = accountOrganization === "all" ? "" : accountOrganization;
+  const organization = select("organization", organizationChoices(data), selectedOrg);
+  const discover = async (login = null) => {
+    const response = await run({operation: "discover_accounts", connection_id: source.id, login});
+    discoveries.set(source.id, response.data);
     await render();
-    notify("Настройки сохранены.");
-  }) : null;
+  };
+  return panel("Добавить аккаунт",
+    source ? field("Подключение", connection) : null,
+    source && !permitted ? button("Разрешить поиск аккаунтов", () => grantSet(source.id,
+      ["discover_accounts"])) : null,
+    permitted ? button("Найти доступные аккаунты", () => discover(), true) : null,
+    permitted && (source.kind === "manager" || source.kind === "agency"
+      || source.identity?.kind === "AGENCY") ? node("details", {},
+      node("summary", {}, "Проверить конкретный логин"),
+      form("Проверить доступ", [field("Логин в Директе",
+        input("login", "", {required: "", maxlength: 255}))],
+      values => discover(values.get("login").trim()))) : null,
+    result ? node("div", {class: "discovery"},
+      result.diagnostic ? node("p", {class: "diagnostics"}, diagnostic(result.diagnostic)) : null,
+      field("Организация для добавляемого аккаунта", organization),
+      table(["Логин", "Тип", ""], result.accounts.map(account => [
+        account.login, yandexTypes[account.kind] || "—",
+        data.accounts.some(item => item.connection_id === source.id
+          && item.yandex_client_id === account.client_id) ? "Добавлен"
+          : button("Добавить", async () => {
+            const saved = await request("/accounts", "POST", {
+              connection_id: source.id, login: account.login,
+              organization_id: Number(organization.value) || null,
+            });
+            edits.account = saved.id;
+            accountOrganization = "all";
+            await render();
+            notify("Аккаунт добавлен.");
+          }),
+      ]), "Яндекс не вернул доступных аккаунтов.")) : null,
+    node("details", source ? {} : {open: ""}, node("summary", {}, "Создать подключение"),
+      connectionForm(saved => { accountConnection = saved.id; })));
+}
+
+function accounts(data) {
+  const filter = select("account_organization", [
+    ["all", "Все организации"], ...organizationChoices(data),
+  ], accountOrganization);
+  filter.addEventListener("change", () => {
+    accountOrganization = filter.value;
+    edits.account = null;
+    render();
+  });
+  const rows = data.accounts.filter(item => accountOrganization === "all"
+    || String(item.organization_id ?? "") === accountOrganization);
+  const current = rows.find(row => row.id === edits.account);
   return page("Рекламные аккаунты", panel(null,
-    table(["Логин", "Организация", "Подключение", "Валюта", "Действия"],
-      data.accounts.map(item => [
-        node("strong", {}, item.login), labelFor(data.organizations, item.organization_id),
-        labelFor(data.connections, item.connection_id), item.currency || "—",
-        node("div", {class: "actions"},
-          button("Настройки", async () => { edits.account = item.id; await render(); }),
-          hasGrants(data, item.id, financialOps) ? null
-            : button("Разрешить баланс и расходы в панели", () => grantSet(item.id, financialOps))),
-      ]), "Рекламных аккаунтов пока нет.")),
-    current ? panel(current.login, editor, createOrganization,
-      button("Отмена", async () => { edits.account = null; await render(); }))
-      : panel("Добавить аккаунт", data.connections.length ? node("div", {}, linkForm, createOrganization)
-        : node("a", {href: "#connections"}, "Создать подключение")));
+    field("Организация", filter),
+    table(["Логин", "Организация", "Подключение", ""], rows.map(item => [
+      node("strong", {}, item.login), labelFor(data.organizations, item.organization_id),
+      labelFor(data.connections, item.connection_id),
+      button("Открыть карточку " + item.login, async () => {
+        edits.account = item.id;
+        await render();
+      }, item.id === current?.id),
+    ]), "В этой выборке пока нет рекламных аккаунтов.")),
+    current ? accountCard(data, current) : null, accountSetup(data));
 }
 
 function tokenField() {
@@ -420,6 +548,16 @@ function tokenField() {
     type: "password", required: "", maxlength: 4096, autocomplete: "off",
     spellcheck: "false", autocapitalize: "off",
   }));
+}
+
+async function verifyConnection(id) {
+  try {
+    await run({operation: "check_connection", connection_id: id});
+    notify("Авторизация подтверждена.");
+  } finally {
+    liveSummaries.clear();
+    await render();
+  }
 }
 
 function connections(data) {
@@ -431,15 +569,7 @@ function connections(data) {
     const actions = node("div", {class: "actions"},
       hasGrants(data, item.id, connectionOps) ? null
         : button("Разрешить проверку и поиск", () => grantSet(item.id, connectionOps)),
-      button("Проверить авторизацию", async () => {
-        try {
-          await run({operation: "check_connection", connection_id: item.id});
-          notify("Авторизация подтверждена.");
-        } finally {
-          liveSummaries.clear();
-          await render();
-        }
-      }),
+      button("Проверить авторизацию", () => verifyConnection(item.id)),
       button(agency ? "Получить список клиентов" : "Показать аккаунт токена", async () => {
         const response = await run({operation: "discover_accounts", connection_id: item.id});
         discoveries.set(item.id, response.data);
@@ -491,17 +621,21 @@ function connections(data) {
           notify("Токен заменён. Проверьте авторизацию.");
         })));
   });
-  return page("Подключения", entries, panel("Новое подключение",
-    form("Сохранить подключение", [
-      field("Название", input("name", "", {required: "", maxlength: 200})),
-      field("Сценарий подключения", select("kind", Object.entries(connectionTypes), "own"),
-        "Выберите, как получили доступ. Проверка авторизации покажет тип аккаунта по данным Яндекса."),
-      tokenField(),
-    ], async values => {
-      await request("/connections", "POST", Object.fromEntries(values));
-      await render();
-      notify("Подключение сохранено.");
-    })));
+  return page("Подключения", entries, panel("Новое подключение", connectionForm()));
+}
+
+function connectionForm(onSaved) {
+  return form("Сохранить подключение", [
+    field("Название", input("name", "", {required: "", maxlength: 200})),
+    field("Сценарий подключения", select("kind", Object.entries(connectionTypes), "own"),
+      "Выберите, как получили доступ. Проверка авторизации покажет тип аккаунта по данным Яндекса."),
+    tokenField(),
+  ], async values => {
+    const saved = await request("/connections", "POST", Object.fromEntries(values));
+    onSaved?.(saved);
+    await render();
+    notify("Подключение сохранено.");
+  });
 }
 
 function permissions(data) {
@@ -528,12 +662,7 @@ function permissions(data) {
       node("label", {}, input("operation", key, {type: "checkbox", checked: ""}), operations[key])));
   }
   scope.addEventListener("change", loadScope);
-  if (permissionAccount != null) scope.value = "account";
   loadScope();
-  if (permissionAccount != null) {
-    target.value = String(permissionAccount);
-    permissionAccount = null;
-  }
   return page("Разрешения",
     panel("Выдать доступ", form("Разрешить выбранные операции", [
       field("Откуда можно запускать команды", principal,

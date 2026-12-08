@@ -75,6 +75,9 @@ class Account(Base):
     currency: Mapped[str | None] = mapped_column(String(12))
     shared_account_id: Mapped[int | None] = mapped_column()
     balance_vat: Mapped[str] = mapped_column(String(12), default="unknown")
+    identity_check: Mapped[dict | None] = mapped_column(JSON)
+    reports_check: Mapped[dict | None] = mapped_column(JSON)
+    balance_check: Mapped[dict | None] = mapped_column(JSON)
 
 
 class Permission(Base):

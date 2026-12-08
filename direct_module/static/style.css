@@ -101,3 +101,15 @@ pre { overflow: auto; padding: .85rem; background: #142439; color: #f1f5fb; bord
   nav { gap: .1rem; }
   nav a { padding-inline: .42rem; }
 }
+
+.account-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+}
+.account-facts dt { color: var(--muted); font-size: .85rem; }
+.account-facts dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.discovery { margin-top: 1rem; }
+.badge.confirmed { background: #e6f5ec; color: #205b3a; }
+.badge.denied { background: #fae9e9; color: #7b2828; }

@@ -1,13 +1,15 @@
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import date
+from datetime import date, timedelta
+from typing import Literal
 
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from .catalog import (
+    account_catalog_view,
     account_credentials,
     account_view,
     audit,
@@ -47,6 +49,7 @@ from .yandex_live4 import DirectLive4
 from .yandex_v5 import ClientInfo, DirectV5
 
 COMMAND_ADAPTER = TypeAdapter(Command)
+AccountCheck = Literal["identity", "reports", "balance"]
 
 
 class Executor:
@@ -242,12 +245,67 @@ class Executor:
             route=result["mode"],
             yandex_client_id=info["client_id"],
             currency=info["currency"],
+            identity_check={"status": "confirmed", "checked_at": timestamp(), "identity": info},
         )
         update_account(session, row, data)
         session.add(row)
         session.flush()
         audit(session, "local", "register_account", row.id)
-        return account_view(row)
+        return account_catalog_view(row)
+
+    def verify_account(self, session: Session, account_id: int, check: AccountCheck) -> dict:
+        account = require_row(session, Account, account_id)
+        connection = require_row(session, Connection, account.connection_id)
+        operation, target = {
+            "identity": ("check_connection", connection.id),
+            "reports": ("get_spending", account.id),
+            "balance": ("get_balance", account.id),
+        }[check]
+        require_grant(session, "local", operation, target)
+        info, error = None, None
+        try:
+            token, info, login = account_credentials(self.secrets, self.v5, connection, account)
+            if check == "reports":
+                yesterday = self.today() - timedelta(days=1)
+                self.v5.statistics(token, login, yesterday, yesterday, report_vat(account))
+            elif check == "balance":
+                self._balance(token, info, account)
+        except ModuleError as failure:
+            error = failure
+
+        checked_at = timestamp()
+        result = {"status": "confirmed", "checked_at": checked_at}
+        if error is not None:
+            result["diagnostic"] = error.public()
+            if error.code in {"yandex_auth", "yandex_access_denied", "yandex_app_access"}:
+                result["status"] = "denied"
+            elif error.code in {"managed_balance_unavailable", "no_shared_account"}:
+                result["status"] = "unsupported"
+            else:
+                result["status"] = "unknown"
+        values = {f"{check}_check": result}
+        if info is not None:
+            values["identity_check"] = {
+                "status": "confirmed", "checked_at": checked_at, "identity": asdict(info),
+            }
+        statement = update(Account).where(
+            Account.id == account_id,
+            Account.connection_id.in_(
+                select(Connection.id).where(
+                    Connection.id == connection.id,
+                    Connection.token_ciphertext == connection.token_ciphertext,
+                )
+            ),
+        )
+        if check == "balance":
+            statement = statement.where(Account.shared_account_id == account.shared_account_id)
+        if session.execute(statement.values(**values)).rowcount != 1:
+            raise ModuleError("account_changed", "Подключение или настройки изменились. Повторите проверку.", 409)
+        audit(
+            session, "local", f"verify_account_{check}", account_id,
+            "error" if error else "ok", error.code if error else None,
+        )
+        return values[f"{check}_check"]
 
     @staticmethod
     def _accounts(
