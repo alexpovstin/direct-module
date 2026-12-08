@@ -34,6 +34,15 @@ class ClientInfo:
     chief_login: str | None
 
 
+@dataclass(frozen=True)
+class DailyStatistics:
+    day: date
+    impressions: int | None
+    clicks: int | None
+    cost: Decimal | None
+    conversions: dict[str, int | None]
+
+
 def client_info(item: dict) -> ClientInfo:
     currency = item.get("Currency")
     kind = item.get("Type")
@@ -143,11 +152,67 @@ class DirectV5:
         end: date,
         vat: str,
     ) -> dict[date, Decimal | None]:
+        fields = ["Date", "Cost"]
+        raw = self._report(token, login, start, end, vat, fields)
+        days = {day: Decimal(0) for day in report_days(start, end)}
+        for day, cost in report_rows(raw, fields, start, end):
+            days[day] = report_cost(cost)
+        return days
+
+    def statistics(
+        self,
+        token: str,
+        login: str | None,
+        start: date,
+        end: date,
+        vat: str,
+        *,
+        goals: tuple[int, ...] = (),
+        attribution: str | None = None,
+    ) -> list[DailyStatistics]:
+        if bool(goals) != bool(attribution) or len(set(goals)) != len(goals):
+            raise ValueError("Укажите уникальные цели вместе с моделью атрибуции.")
+        if not 0 <= (end - start).days < 7 or vat not in {"included", "excluded"}:
+            raise ValueError("Укажите период до семи дней и режим НДС.")
+        fields = ["Date", "Impressions", "Clicks", "Cost", "Conversions"]
+        columns = (
+            [f"Conversions_{goal}_{attribution}" for goal in goals]
+            if goals
+            else ["Conversions"]
+        )
+        raw = self._report(token, login, start, end, vat, fields, goals, attribution)
+        expected = [*fields[:-1], *columns]
+        return [
+            DailyStatistics(
+                day,
+                report_count(impressions),
+                report_count(clicks),
+                report_cost(cost),
+                {column: report_count(value) for column, value in zip(columns, values, strict=True)},
+            )
+            for day, impressions, clicks, cost, *values in sorted(
+                report_rows(raw, expected, start, end)
+            )
+        ]
+
+    def _report(
+        self,
+        token: str,
+        login: str | None,
+        start: date,
+        end: date,
+        vat: str,
+        fields: list[str],
+        goals: tuple[int, ...] = (),
+        attribution: str | None = None,
+    ) -> bytes:
         identity = f"{login}|{start}|{end}|{vat}".encode()
+        if fields != ["Date", "Cost"]:
+            identity += repr((fields, goals, attribution)).encode()
         report = {
             "params": {
                 "SelectionCriteria": {"DateFrom": start.isoformat(), "DateTo": end.isoformat()},
-                "FieldNames": ["Date", "Cost"],
+                "FieldNames": fields,
                 "ReportName": "direct-module-" + sha256(identity).hexdigest()[:24],
                 "ReportType": "ACCOUNT_PERFORMANCE_REPORT",
                 "DateRangeType": "CUSTOM_DATE",
@@ -156,9 +221,13 @@ class DirectV5:
                 "IncludeSubscriptionDiscount": "YES",
             }
         }
+        if goals:
+            report["params"]["Goals"] = list(goals)
+            report["params"]["AttributionModels"] = [attribution]
         request_headers = {
             **headers(token, login),
             "processingMode": "auto",
+            "returnMoneyInMicros": "true",
             "skipReportHeader": "true",
             "skipReportSummary": "true",
         }
@@ -166,7 +235,7 @@ class DirectV5:
         for attempt in range(3):
             response = self.transport.post(f"{BASE}/reports", headers=request_headers, json=report)
             if response.status_code == 200:
-                return self._parse_report(response.content, start, end)
+                return response.content
             if response.status_code not in {201, 202}:
                 error = response_json(response, required=False).get("error")
                 code = error.get("error_code") if isinstance(error, dict) else None
@@ -188,26 +257,40 @@ class DirectV5:
             wait_budget -= delay
         raise AssertionError("Цикл ожидания отчета завершился неожиданно.")
 
-    @staticmethod
-    def _parse_report(raw: bytes, start: date, end: date) -> dict[date, Decimal | None]:
-        days = {
-            start + timedelta(days=index): Decimal(0) for index in range((end - start).days + 1)
-        }
-        seen: set[date] = set()
-        try:
-            rows = csv.reader(StringIO(raw.decode("utf-8-sig")), delimiter="\t", strict=True)
-            if next(rows, None) != ["Date", "Cost"]:
+def report_days(start: date, end: date):
+    return (start + timedelta(days=index) for index in range((end - start).days + 1))
+
+
+def report_rows(raw: bytes, fields: list[str], start: date, end: date):
+    seen: set[date] = set()
+    try:
+        rows = csv.reader(StringIO(raw.decode("utf-8-sig")), delimiter="\t", strict=True)
+        header = next(rows, None)
+        if header is None or sorted(header) != sorted(fields):
+            raise unexpected()
+        order = [header.index(field) for field in fields]
+        for row in rows:
+            if not row:
+                continue
+            if len(row) != len(fields):
                 raise unexpected()
-            for row in rows:
-                if not row:
-                    continue
-                if len(row) != 2:
-                    raise unexpected()
-                day = date.fromisoformat(row[0])
-                if day not in days or day in seen:
-                    raise unexpected()
-                seen.add(day)
-                days[day] = None if row[1] == "--" else money(row[1]) / Decimal(1_000_000)
-            return days
-        except (UnicodeError, csv.Error, ValueError):
-            raise unexpected() from None
+            first, *values = (row[index] for index in order)
+            day = date.fromisoformat(first)
+            if not start <= day <= end or day in seen:
+                raise unexpected()
+            seen.add(day)
+            yield day, *values
+    except (UnicodeError, csv.Error, ValueError):
+        raise unexpected() from None
+
+
+def report_cost(value: str) -> Decimal | None:
+    return None if value == "--" else money(value) / Decimal(1_000_000)
+
+
+def report_count(value: str) -> int | None:
+    if value == "--":
+        return None
+    if not value.isascii() or not value.isdecimal() or len(value) > 20:
+        raise unexpected()
+    return int(value)
