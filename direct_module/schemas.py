@@ -11,6 +11,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Login = Annotated[str, StringConstraints(strip_whitespace=True, pattern=LOGIN_PATTERN)]
 Principal = Literal["local", "interface"]
 Vat = Literal["excluded", "included"]
+ReportMetric = Literal["impressions", "clicks", "cost"]
 BalanceVat = Literal["unknown", "excluded", "included"]
 ConnectionKind = Literal["own", "agency", "manager", "client"]
 Operation = Literal[
@@ -68,6 +69,14 @@ class AccountSettings(Input):
 class AccountInput(AccountSettings):
     connection_id: Id
     login: Login | None = None
+
+
+class ReportPreviewInput(Input):
+    account_id: Id | None = None
+    kind: Literal["daily", "weekly"]
+    vat: Vat
+    metrics: list[ReportMetric] = Field(min_length=1, max_length=3)
+    width: Literal[480, 640] = 480
 
 
 class PermissionInput(Input):

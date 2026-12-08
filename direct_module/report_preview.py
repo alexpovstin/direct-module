@@ -18,6 +18,7 @@ from .config import Settings
 from .db import open_engine
 from .errors import ModuleError
 from .models import Account, Connection, Organization
+from .schemas import ReportMetric
 from .secrets import EncryptedSecrets
 from .yandex_common import YandexTransport
 from .yandex_v5 import DailyStatistics, DirectV5, report_days
@@ -57,17 +58,16 @@ def report_value(value: Decimal | int | None) -> str:
     return f"{value:,}".replace(",", " ")
 
 
-def build_html(report: Report) -> str:
+def build_html(report: Report, selected: list[ReportMetric] | None = None) -> str:
     template = Template((Path(__file__).parent / "templates" / "report.html").read_text(
         encoding="utf-8"
     ))
     days = list(report_days(report.start, report.end))
     by_day = {row.day: row for row in report.rows}
-    columns = {
-        metric: [getattr(by_day.get(day), metric, None) for day in days] for metric in METRICS
-    }
+    labels = {key: label for key, label in METRICS.items() if selected is None or key in selected}
+    columns = {key: [getattr(by_day.get(day), key, None) for day in days] for key in labels}
     metrics = []
-    for metric, label in METRICS.items():
+    for metric, label in labels.items():
         values = columns[metric]
         total = None if any(value is None for value in values) else sum(values)
         metrics.append(f'<div class="metric">{label}<strong>{report_value(total)}</strong></div>')
@@ -86,6 +86,8 @@ def build_html(report: Report) -> str:
         currency=escape(report.currency),
         vat=VAT_LABELS[report.vat],
         metrics="".join(metrics),
+        metric_count=len(labels),
+        headers="".join(f"<th>{label}</th>" for label in labels.values()),
         rows="".join(rows),
         source="Демонстрационные данные" if report.demo else "Яндекс Директ",
         generated=f"Выгрузка {report.generated_at.astimezone(MOSCOW):%d.%m.%Y %H:%M} МСК",
@@ -136,7 +138,7 @@ def load_report(
     return Report(kind, name, start, end, info.currency, vat, datetime.now(MOSCOW), rows)
 
 
-def render_png(html: str, chromium_path: str | None) -> bytes:
+def render_png(html: str, chromium_path: str | None, *, width: int = 480) -> bytes:
     try:
         from playwright.sync_api import Error as BrowserError
         from playwright.sync_api import sync_playwright
@@ -146,7 +148,7 @@ def render_png(html: str, chromium_path: str | None) -> bytes:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=chromium_path)
             try:
-                page = browser.new_page(viewport={"width": 480, "height": 320}, device_scale_factor=2)
+                page = browser.new_page(viewport={"width": width, "height": 320}, device_scale_factor=2)
                 page.route("**/*", lambda route: route.abort())
                 page.set_content(html, wait_until="load")
                 return page.locator("main").screenshot(type="png", animations="disabled")
