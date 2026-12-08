@@ -14,6 +14,9 @@ dependencies = [
     "uvicorn>=0.34,<1",
 ]
 
+[project.optional-dependencies]
+reports = ["playwright>=1.55,<2"]
+
 [project.scripts]
 direct-module = "direct_module.__main__:main"
 

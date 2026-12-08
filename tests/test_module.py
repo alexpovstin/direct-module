@@ -619,3 +619,30 @@ def test_contact_is_scoped_to_its_local_organization(module):
     )
     assert response.status_code == 200
     assert "Контакт" not in response.text and "contacts" not in response.text
+
+
+def test_report_preview_requires_local_access_and_valid_options(module, monkeypatch):
+    client, stub, _ = module
+    rendered = []
+
+    def render(html, _chromium, *, width):
+        rendered.append((html, width))
+        return b"synthetic-png"
+
+    monkeypatch.setattr("direct_module.web.render_png", render)
+    options = {"kind": "weekly", "vat": "included", "metrics": ["clicks"], "width": 640}
+    path = ADMIN + "/reports/preview"
+    assert client.post(path, json=options).status_code == 403
+    assert client.post(path, headers=ADMIN_HEADERS, json=options | {"width": 2000}).status_code == 422
+    assert client.post(path, headers=ADMIN_HEADERS, json=options | {"metrics": []}).status_code == 422
+    assert not rendered
+    reply = client.post(path, headers=ADMIN_HEADERS, json=options)
+    assert reply.status_code == 200
+    assert reply.headers["content-type"] == "image/png"
+    assert reply.headers["cache-control"] == "no-store"
+    assert reply.content == b"synthetic-png"
+    html, width = rendered[0]
+    assert width == 640
+    assert "Демонстрационные данные" in html and "с НДС" in html
+    assert "<th>Клики</th>" in html and "<th>Показы</th>" not in html
+    assert not stub.calls

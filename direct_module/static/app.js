@@ -54,6 +54,7 @@ let permissionAccount = null;
 let selectedContact = null;
 let navigation = 0;
 let fieldSequence = 0;
+let reportPreviewUrl = null;
 
 function node(tag, options = {}, ...children) {
   const element = document.createElement(tag);
@@ -70,12 +71,13 @@ function notify(message, error = false) {
   notice.textContent = message;
 }
 
-async function request(path, method = "GET", body) {
+async function request(path, method = "GET", body, responseType = "json") {
   const headers = {"X-Direct-Module": "local-admin"};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch("/api/v1/admin" + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (response.ok && responseType === "blob") return response.blob();
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(diagnostic(result.error) || "Запрос завершился с ошибкой.");
@@ -638,11 +640,79 @@ function commandConsole(data) {
     }), examples, output));
 }
 
+function clearReportPreview() {
+  if (reportPreviewUrl) URL.revokeObjectURL(reportPreviewUrl);
+  reportPreviewUrl = null;
+}
+
+function reports(data) {
+  const source = select("source", [["demo", "Демонстрационные данные"], ["account", "Мой аккаунт"]]);
+  const organization = select("organization", data.organizations.map(row => [row.id, row.name]));
+  const account = select("account", []);
+  const organizationField = field("Организация", organization);
+  const accountField = field("Аккаунт", account);
+  const selectedMetrics = [
+    ["impressions", "Показы"], ["clicks", "Клики"], ["cost", "Расход"],
+  ];
+  const output = panel("Предпросмотр PNG");
+  output.hidden = true;
+  const image = node("img", {class: "report-preview-image", alt: "Предпросмотр отчёта"});
+  const download = node("a", {download: "report.png"}, "Скачать PNG");
+  output.append(image, download);
+  let settingsVersion = 0;
+  function updateSource() {
+    const demo = source.value === "demo";
+    organizationField.hidden = accountField.hidden = demo;
+    account.replaceChildren(...data.accounts.filter(
+      row => String(row.organization_id) === organization.value,
+    ).map(row => node("option", {value: row.id}, row.login + " · "
+      + labelFor(data.connections, row.connection_id))));
+  }
+  source.addEventListener("change", updateSource);
+  organization.addEventListener("change", updateSource);
+  updateSource();
+  const editor = form("Сформировать PNG", [
+    field("Источник данных", source), organizationField, accountField,
+    field("Период", select("kind", [
+      ["daily", "Вчера"], ["weekly", "Прошлая неделя (пн–вс)"],
+    ]), "Периоды считаются по Москве."),
+    field("НДС", select("vat", [["excluded", "Без НДС"], ["included", "С НДС"]])),
+    node("fieldset", {class: "checklist"}, node("legend", {}, "Показатели"),
+      selectedMetrics.map(([key, label]) => node("label", {},
+        input("metric", key, {type: "checkbox", checked: ""}), label))),
+    field("Ширина изображения", select("width", [["480", "960 px"], ["640", "1280 px"]]),
+      "Высота подбирается по числу строк."),
+  ], async values => {
+    const demo = values.get("source") === "demo";
+    const metrics = values.getAll("metric");
+    const accountId = Number(values.get("account"));
+    if (!demo && !accountId) throw new Error("Выберите организацию с привязанным аккаунтом.");
+    if (!metrics.length) throw new Error("Выберите хотя бы один показатель.");
+    const version = settingsVersion;
+    const png = await request("/reports/preview", "POST", {
+      account_id: demo ? null : accountId, kind: values.get("kind"), vat: values.get("vat"),
+      metrics, width: Number(values.get("width")),
+    }, "blob");
+    if (!editor.isConnected || version !== settingsVersion) return;
+    clearReportPreview();
+    reportPreviewUrl = URL.createObjectURL(png);
+    image.src = download.href = reportPreviewUrl;
+    output.hidden = false;
+  });
+  editor.addEventListener("change", () => {
+    settingsVersion += 1;
+    output.hidden = true;
+    clearReportPreview();
+  });
+  return page("Отчёты", panel(null, editor), output);
+}
+
 const views = {
   overview: ["/dashboard", overview],
   organizations: ["/catalog", organizations],
   people: ["/catalog", people],
   accounts: ["/catalog", accounts],
+  reports: ["/catalog", reports],
   connections: ["/catalog", connections],
   permissions: ["/catalog", permissions],
   log: ["/log", log],
@@ -674,6 +744,7 @@ async function render() {
 }
 
 window.addEventListener("hashchange", () => {
+  clearReportPreview();
   view.replaceChildren();
   notify("");
   render();

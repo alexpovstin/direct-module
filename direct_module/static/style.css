@@ -88,6 +88,7 @@ summary { cursor: pointer; color: var(--blue); }
 .notice {
   margin: 0 0 1rem;
   padding: .65rem .85rem;
+  white-space: pre-line;
   border-radius: .38rem;
   background: #e6f5ec;
   color: #205b3a;
@@ -95,6 +96,7 @@ summary { cursor: pointer; color: var(--blue); }
 .diagnostics { font-size: .84rem; color: #7b3630; }
 ul.diagnostics { margin: .35rem 0; padding-inline-start: 1rem; min-width: 12rem; }
 pre { overflow: auto; padding: .85rem; background: #142439; color: #f1f5fb; border-radius: .4rem; }
+.report-preview-image { display: block; max-width: min(100%, 40rem); height: auto; margin-bottom: 1rem; }
 @media (max-width: 600px) {
   .shell { width: calc(100% - 1.5rem); }
   .panel { padding: .8rem; }

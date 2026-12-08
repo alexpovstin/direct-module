@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>$title</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #edf2f7; color: #17263b; font: 16px system-ui, sans-serif; }
+  main { padding: 28px 22px; background: #ffffff; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 10px; }
+  p { margin: 0 0 12px; }
+  .organization { font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
+  .period { color: #415670; }
+  .metrics { display: grid; grid-template-columns: repeat($metric_count, 1fr); gap: 8px; margin: 24px 0; }
+  .metric { min-width: 0; padding: 10px; border-radius: 8px; background: #edf3fa; }
+  .metric strong { display: block; margin-top: 5px; font-size: 19px; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { padding: 9px 5px; text-align: right; border-bottom: 1px solid #e4e9ef; overflow-wrap: anywhere; }
+  th { font-size: 13px; color: #415670; }
+  th:first-child, td:first-child { text-align: left; }
+  footer { margin-top: 18px; color: #415670; font-size: 13px; }
+  footer p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>$title</h1>
+<p class="organization">$organization</p>
+<p class="period">$period · $currency · $vat</p>
+<div class="metrics">$metrics</div>
+<table aria-label="Статистика по дням">
+<thead><tr><th>Дата</th>$headers</tr></thead>
+<tbody>$rows</tbody>
+</table>
+<footer>
+<p>$source · $generated</p>
+$missing
+</footer>
+</main>
+</body>
+</html>

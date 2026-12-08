@@ -1,16 +1,19 @@
 import hmac
+import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -40,6 +43,7 @@ from .models import (
     Organization,
     Permission,
 )
+from .report_preview import MOSCOW, build_html, demo_report, load_report, render_png
 from .schemas import (
     AccountInput,
     AccountSettings,
@@ -50,6 +54,7 @@ from .schemas import (
     OrganizationInput,
     PermissionBatch,
     PermissionInput,
+    ReportPreviewInput,
     TextInput,
     TokenInput,
 )
@@ -123,7 +128,7 @@ def create_app(
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; object-src 'none'; base-uri 'none'; "
-            "frame-ancestors 'none'; form-action 'self'"
+            "frame-ancestors 'none'; form-action 'self'; img-src 'self' blob:"
         )
         return response
 
@@ -195,6 +200,25 @@ def create_app(
     @admin.post("/commands/text")
     def local_text_command(data: TextInput, executor: Executor = Depends(get_executor)):
         return executor.text(data.text, "local")
+
+    @admin.post("/reports/preview")
+    def report_preview(data: ReportPreviewInput):
+        try:
+            if data.account_id is None:
+                report = replace(demo_report(data.kind, datetime.now(MOSCOW)), vat=data.vat)
+            else:
+                report = load_report(
+                    settings, data.account_id, data.kind, data.vat, transport=transport,
+                )
+            png = render_png(
+                build_html(report, data.metrics), os.getenv("DIRECT_MODULE_CHROMIUM_PATH"),
+                width=data.width,
+            )
+        except (OSError, SQLAlchemyError):
+            raise ModuleError("report_database", "Не удалось открыть локальную базу.", 503) from None
+        except RuntimeError as error:
+            raise ModuleError("report_preview_unavailable", str(error), 503) from None
+        return Response(png, media_type="image/png")
 
     @admin.get("/catalog")
     def catalog(session: Session = Depends(session_scope)):
