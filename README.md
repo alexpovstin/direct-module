@@ -137,7 +137,18 @@ PR, сообщите Codex, что тестирование завершено.
 
 ## Отчёты и предпросмотр PNG
 
-Для работы конструктора установите Chromium и запустите модуль с зависимостями отчётов.
+Для первой проверки PR №7 откройте PowerShell в папке проекта. Если панель уже
+запущена, остановите её в прежнем терминале через Ctrl+C. Синхронизируйте ветку
+`issue-6-report-preview` и проверьте, что переключение прошло.
+
+```powershell
+git fetch origin
+git switch issue-6-report-preview
+git pull --ff-only
+git branch --show-current
+```
+
+Дальше установите Chromium и запустите эту версию модуля с зависимостями отчётов.
 
 ```powershell
 uv run --locked --extra reports playwright install chromium
