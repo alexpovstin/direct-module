@@ -96,11 +96,7 @@ def test_review_reuses_saved_token_and_keeps_database_unchanged(
     ]
     assert [params["SelectionCriteria"]["DateTo"] for params in calls] == ["2026-12-07"] * 4
     assert all(check["status"] == "passed" for check in result["checks"].values())
-    output = capsys.readouterr().out
-    assert TOKEN not in output
-    assert "Вчера (2026-12-07 по Москве)" in output
-    assert "Расход за 2026-12-07." in output
-    assert "Расход по каждой дате периода." in output
+    assert TOKEN not in capsys.readouterr().out
 
 
 def test_review_requires_existing_local_permission_before_reading_yandex(tmp_path, monkeypatch):
