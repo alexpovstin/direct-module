@@ -15,10 +15,14 @@ def timestamp() -> str:
     return utc_now().isoformat(timespec="seconds")
 
 
-def open_engine(path: Path) -> Engine:
+def open_engine(path: Path, *, read_only: bool = False) -> Engine:
     path = path.resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(URL.create("sqlite", database=str(path)), hide_parameters=True)
+    if read_only:
+        url = URL.create("sqlite", database=path.as_uri(), query={"mode": "ro", "uri": "true"})
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        url = URL.create("sqlite", database=str(path))
+    engine = create_engine(url, hide_parameters=True)
 
     @event.listens_for(engine, "connect")
     def set_pragmas(connection, _record):

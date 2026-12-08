@@ -8,6 +8,7 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from .catalog import (
+    account_credentials,
     account_view,
     audit,
     connection_view,
@@ -335,7 +336,7 @@ class Executor:
                     raise credentials_error
                 if credentials is None:
                     try:
-                        credentials = self._credentials(connection, account)
+                        credentials = account_credentials(self.secrets, self.v5, connection, account)
                     except ModuleError as error:
                         credentials_error = error
                         raise
@@ -387,24 +388,6 @@ class Executor:
                 **{metric: metrics.get(metric) for metric in requested},
             }
         return {**result, "diagnostics": diagnostics}
-
-    def _credentials(
-        self,
-        connection: Connection,
-        account: Account,
-    ) -> tuple[str, ClientInfo, str | None]:
-        token = self.secrets.decrypt(connection.token_ciphertext)
-        header_login = None if account.route == "own" else account.login
-        info = self.v5.client(token, header_login)
-        if info.client_id != account.yandex_client_id or (
-            account.route == "own" and info.login != account.login
-        ):
-            raise ModuleError(
-                "account_identity_changed",
-                "Логин или ID аккаунта больше не совпадает с привязкой.",
-                403,
-            )
-        return token, info, header_login
 
     def _balance(self, token: str, info: ClientInfo, account: Account) -> dict:
         if account.route == "managed":
