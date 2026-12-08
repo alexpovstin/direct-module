@@ -134,3 +134,30 @@ uv run --locked python -m direct_module.import_sheet restore 1 'X:\Protected\cli
 запишет ответы отдельно по каждому показателю. Enter позволяет пропустить вопрос
 и оставить критерий неподтверждённым. Когда обезличенный комментарий появится в
 PR, сообщите Codex, что тестирование завершено.
+
+## Предпросмотр отчётов PNG
+
+Установите Chromium для рендеринга. Затем из корня проекта создайте ежедневный
+или недельный PNG на демонстрационных данных.
+
+```powershell
+uv run --locked --extra reports playwright install chromium
+uv run --locked --extra reports python -m direct_module.report_preview --demo --kind daily --output .report-previews/daily.png
+uv run --locked --extra reports python -m direct_module.report_preview --demo --kind weekly --output .report-previews/weekly.png
+```
+
+С уже установленным Chromium можно передать путь к нему через `--chromium-path`.
+Для локального предпросмотра с реальными данными замените `--demo` на
+`--account ID --vat included` или `--account ID --vat excluded`. Укажите внутренний
+`id` записи аккаунта из локального каталога, с разрешением веб-панели на чтение
+расходов и привязкой к организации. Команда использует ту же SQLite и хранилище
+токенов, что панель. Храните реальные изображения в `.report-previews`.
+
+1. **Верный период?** Откройте PNG. Ежедневный показывает вчера, недельный —
+   прошлую неделю с понедельника по воскресенье. Даты определяются по Москве.
+2. **Читаются ли цифры на телефоне?** Проверьте заголовок, валюту, режим НДС,
+   итог и строки по дням. Прочерк означает, что показатель не получен для даты
+   или что итог за весь период неполный.
+
+Предпросмотр создаёт файл локально. Настройки расписаний и доставка относятся
+к следующим этапам [Issue #6](https://github.com/alexpovstin/direct-module/issues/6).
