@@ -43,31 +43,47 @@ class HistoryScope:
         return {"client_id": self.client_id, "currency": self.currency, "vat": self.vat}
 
 
-def completed_days(
+def saved_day_coverage(
     session: Session, scope: HistoryScope, start: date, end: date,
-) -> tuple[set[date], set[date]]:
+) -> tuple[set[date], set[date], set[date]]:
     stats, conversions = DailyAccountStat, DailyGoalConversion
     reported = set(session.scalars(
         select(stats.day).filter_by(**scope.dimensions(), complete=True)
         .where(stats.day.between(start, end)),
     ))
-    goals = set(session.scalars(
-        select(conversions.day)
-        .filter_by(**scope.dimensions(), attribution=scope.attribution, complete=True)
-        .where(conversions.goal_id.in_(scope.goals), conversions.day.between(start, end))
-        .group_by(conversions.day)
-        .having(func.count() == len(scope.goals)),
-    ))
-    return reported, goals
+    goal_days = session.execute(
+        select(
+            conversions.day,
+            func.count().filter(conversions.complete),
+            func.count().filter(conversions.complete | conversions.row_received),
+        )
+        .where(
+            conversions.client_id == scope.client_id,
+            conversions.currency == scope.currency,
+            conversions.vat == scope.vat,
+            conversions.attribution == scope.attribution,
+            conversions.goal_id.in_(scope.goals),
+            conversions.day.between(start, end),
+        )
+        .group_by(conversions.day),
+    ).all()
+    goal_count = len(scope.goals)
+    complete_goals = {day for day, known, _ in goal_days if known == goal_count}
+    received_goals = {day for day, _, received in goal_days if received == goal_count}
+    return reported, complete_goals, received_goals
 
 
-def coverage_summary(days: Iterable[date], statistics: set[date], conversions: set[date]) -> dict:
+def coverage_summary(
+    days: Iterable[date], statistics: set[date], conversions: set[date], conversion_rows: set[date],
+) -> dict:
     complete = statistics & conversions
+    loaded = statistics & conversion_rows
     missing = [
         {
             "date": day.isoformat(),
             "statistics_complete": day in statistics,
             "conversions_complete": day in conversions,
+            "conversion_rows_received": day in conversion_rows,
         }
         for day in days if day not in complete
     ]
@@ -75,6 +91,11 @@ def coverage_summary(days: Iterable[date], statistics: set[date], conversions: s
         "complete_days": len(complete),
         "statistics_complete_days": len(statistics),
         "conversions_complete_days": len(conversions),
+        "loaded_days": len(loaded),
+        "missing_report_days": [
+            item["date"] for item in missing
+            if not item["statistics_complete"] or not item["conversion_rows_received"]
+        ],
         "missing_days": [item["date"] for item in missing],
         "missing_details": missing,
     }
@@ -98,11 +119,10 @@ def plan_days(
         if profile is not None:
             start = min(start, profile.date_from)
         return list(report_days(start, end))
-    # Every committed range keeps its gaps visible. A manual refresh addresses those gaps
-    # and any missed days, while re-reading the seven most recent completed days.
+    # Revisit gaps and recent days. A returned conversion cell can have an unavailable value.
     requested = set(report_days(profile.date_from, end))
-    statistics, conversions = completed_days(session, scope, profile.date_from, end)
-    return sorted((requested - (statistics & conversions)) | set(report_days(recent_start, end)))
+    statistics, _, conversion_rows = saved_day_coverage(session, scope, profile.date_from, end)
+    return sorted((requested - (statistics & conversion_rows)) | set(report_days(recent_start, end)))
 
 
 def report_windows(days: list[date]):
@@ -124,14 +144,19 @@ def sqlite_integer(value: int | Decimal | None) -> int | None:
     return integer
 
 
-def save_rows(session: Session, table, rows: list[dict], value_fields: tuple[str, ...]) -> None:
+def save_rows(
+    session: Session, table, rows: list[dict], value_fields: tuple[str, ...],
+    *, status_fields: tuple[str, ...] = (),
+) -> None:
     statement = insert(table)
     updates = {
         field: func.coalesce(statement.excluded[field], table.c[field])
         for field in value_fields
     }
     # Keep the last known value through sparse responses and record the result of the latest check.
-    updates.update(complete=statement.excluded.complete, checked_at=statement.excluded.checked_at)
+    updates.update({
+        field: statement.excluded[field] for field in ("complete", "checked_at", *status_fields)
+    })
     session.execute(
         statement.on_conflict_do_update(index_elements=list(table.primary_key.columns), set_=updates),
         rows,
@@ -173,6 +198,7 @@ def save_daily_rows(
                 "attribution": scope.attribution,
                 "conversions": value,
                 "complete": value is not None,
+                "row_received": row is not None,
             })
         if goals_complete:
             complete_conversions.add(day)
@@ -180,7 +206,10 @@ def save_daily_rows(
         session, DailyAccountStat.__table__, metrics,
         ("impressions", "clicks", "cost_micros"),
     )
-    save_rows(session, DailyGoalConversion.__table__, conversions, ("conversions",))
+    save_rows(
+        session, DailyGoalConversion.__table__, conversions, ("conversions",),
+        status_fields=("row_received",),
+    )
     return complete_statistics, complete_conversions
 
 
@@ -258,7 +287,7 @@ def sync_history(
             )
         checked_at = timestamp()
         statistics, conversions = save_daily_rows(session, scope, days, returned, checked_at)
-        coverage = coverage_summary(days, statistics, conversions)
+        coverage = coverage_summary(days, statistics, conversions, set(returned))
         missing = coverage["missing_days"]
         # Activate a new slice only when its requested history is complete.
         activated = current is None or scope == old_scope or not missing
@@ -275,7 +304,8 @@ def sync_history(
             if not missing:
                 current.last_success_at = checked_at
         current.revision = version + 1
-        audit(session, "local", "sync_daily_history", account.id, "partial" if missing else "ok")
+        partial = not activated or bool(coverage["missing_report_days"])
+        audit(session, "local", "sync_daily_history", account.id, "partial" if partial else "ok")
     return {
         "active": activated,
         "checked_days": len(days),
@@ -327,7 +357,7 @@ def history_status(session: Session, account_id: int, *, day: date | None = None
     if profile is None:
         return {"configured": False}
     scope = HistoryScope.from_profile(profile)
-    statistics, conversions = completed_days(session, scope, profile.date_from, profile.date_to)
+    statistics, conversions, conversion_rows = saved_day_coverage(session, scope, profile.date_from, profile.date_to)
     result = {
         "configured": True,
         "currency": scope.currency,
@@ -337,7 +367,7 @@ def history_status(session: Session, account_id: int, *, day: date | None = None
         "date_from": profile.date_from.isoformat(),
         "date_to": profile.date_to.isoformat(),
         "last_success_at": profile.last_success_at,
-        **coverage_summary(report_days(profile.date_from, profile.date_to), statistics, conversions),
+        **coverage_summary(report_days(profile.date_from, profile.date_to), statistics, conversions, conversion_rows),
     }
     if day is not None:
         identity = {**scope.dimensions(), "day": day}
@@ -360,7 +390,7 @@ def history_status(session: Session, account_id: int, *, day: date | None = None
             "conversions": [
                 {
                     "goal": row.goal_id, "value": row.conversions, "complete": row.complete,
-                    "checked_at": row.checked_at,
+                    "row_received": row.row_received, "checked_at": row.checked_at,
                 }
                 for row in conversions
             ],

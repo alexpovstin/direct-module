@@ -114,7 +114,7 @@ def main() -> int:
         if engine is not None:
             engine.dispose()
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(args.command == "sync" and bool(result["missing_days"]))
+    return int(args.command == "sync" and (not result["active"] or bool(result["missing_report_days"])))
 
 
 if __name__ == "__main__":

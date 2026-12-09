@@ -148,4 +148,5 @@ class DailyGoalConversion(Base):
     day: Mapped[date] = mapped_column(primary_key=True)
     conversions: Mapped[int | None]
     complete: Mapped[bool]
+    row_received: Mapped[bool | None]
     checked_at: Mapped[str] = mapped_column(String(32))

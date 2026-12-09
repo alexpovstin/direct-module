@@ -31,7 +31,8 @@ YESTERDAY = TODAY - timedelta(days=1)
 
 
 class Reports:
-    def __init__(self):
+    def __init__(self, goals=(7,)):
+        self.goals = goals
         self.windows = []
         self.missing = set()
         self.empty_conversion_days = set()
@@ -50,17 +51,20 @@ class Reports:
         params = json.loads(request.content)["params"]
         start = date.fromisoformat(params["SelectionCriteria"]["DateFrom"])
         end = date.fromisoformat(params["SelectionCriteria"]["DateTo"])
-        assert params["Goals"] == [7]
+        assert params["Goals"] == list(self.goals)
         assert params["FieldNames"] == ["Date", "Impressions", "Clicks", "Cost", "Conversions"]
         model, = params["AttributionModels"]
         self.windows.append((start, end, model, params["IncludeVAT"]))
         if start == self.fail_start:
             raise httpx.ConnectError("synthetic transport failure", request=request)
-        rows = [f"Date\tImpressions\tClicks\tCost\tConversions_7_{model}"]
+        columns = [f"Conversions_{goal}_{model}" for goal in self.goals]
+        rows = ["\t".join(["Date", "Impressions", "Clicks", "Cost", *columns])]
         for day in report_days(start, end):
             if day not in self.missing:
-                conversions = "--" if day in self.empty_conversion_days else self.conversions
-                rows.append(f"{day}\t140\t9\t{self.cost}\t{conversions}")
+                conversions = [str(self.conversions)] * len(self.goals)
+                if day in self.empty_conversion_days:
+                    conversions[0] = "--"
+                rows.append("\t".join([str(day), "140", "9", str(self.cost), *conversions]))
         return httpx.Response(200, text="\n".join(rows) + "\n")
 
 
@@ -144,24 +148,57 @@ def test_gaps_and_missed_days_are_recovered_on_next_manual_refresh(local_history
 
 def test_coverage_distinguishes_empty_conversions_from_absent_report_rows(local_history):
     no_conversion = TODAY - timedelta(days=19)
-    no_row = TODAY - timedelta(days=8)
-    reports = Reports()
-    reports.empty_conversion_days = {no_conversion}
+    no_row = TODAY - timedelta(days=10)
+    reports = Reports(goals=(7, 11))
+    reports.empty_conversion_days = {no_conversion, YESTERDAY}
     reports.missing = {no_row}
-    result = load(local_history, reports, goals=(7,), vat="included")
+    result = load(local_history, reports, goals=reports.goals, vat="included")
     saved = status(local_history, day=no_conversion)
 
     assert result["received_days"] == 29
     assert result["not_returned_days"] == [no_row.isoformat()]
     for coverage in (result, saved):
         assert coverage["statistics_complete_days"] == 29
-        assert coverage["conversions_complete_days"] == coverage["complete_days"] == 28
-        assert coverage["missing_days"] == [no_conversion.isoformat(), no_row.isoformat()]
+        assert coverage["conversions_complete_days"] == coverage["complete_days"] == 27
+        assert coverage["loaded_days"] == 29
+        assert coverage["missing_report_days"] == [no_row.isoformat()]
+        assert coverage["missing_days"] == [no_conversion.isoformat(), no_row.isoformat(), YESTERDAY.isoformat()]
         assert coverage["missing_details"] == [
-            {"date": no_conversion.isoformat(), "statistics_complete": True, "conversions_complete": False},
-            {"date": no_row.isoformat(), "statistics_complete": False, "conversions_complete": False},
+            {
+                "date": no_conversion.isoformat(), "statistics_complete": True,
+                "conversions_complete": False, "conversion_rows_received": True,
+            },
+            {
+                "date": no_row.isoformat(), "statistics_complete": False,
+                "conversions_complete": False, "conversion_rows_received": False,
+            },
+            {
+                "date": YESTERDAY.isoformat(), "statistics_complete": True,
+                "conversions_complete": False, "conversion_rows_received": True,
+            },
         ]
     assert saved["day"]["conversions"][0]["value"] is None
+    assert saved["day"]["conversions"][0]["row_received"]
+    assert saved["day"]["conversions"][1]["value"] == 0
+
+    reports.windows.clear()
+    reports.missing.clear()
+    reports.empty_conversion_days.remove(YESTERDAY)
+    reports.conversions = 3
+    refresh = load(local_history, reports)
+    assert refresh["checked_days"] == 8
+    assert [window[:2] for window in reports.windows] == [
+        (no_row, no_row), (TODAY - timedelta(days=7), YESTERDAY),
+    ]
+    saved = status(local_history, day=YESTERDAY)
+    assert saved["loaded_days"] == 30
+    assert saved["missing_report_days"] == []
+    assert saved["missing_days"] == [no_conversion.isoformat()]
+    assert saved["day"]["conversions"][0]["value"] == 3
+
+    reports.empty_conversion_days.clear()
+    load(local_history, reports, period=(no_conversion, no_conversion))
+    assert status(local_history)["complete_days"] == 30
 
 
 def test_check_goals_compares_one_day_without_changing_history(local_history, monkeypatch, capsys):
@@ -230,6 +267,16 @@ def test_sparse_refresh_keeps_a_previous_value_and_marks_the_day_incomplete(loca
     assert not last["day"]["statistics"]["complete"]
     conversion, = last["day"]["conversions"]
     assert conversion["value"] == 3 and not conversion["complete"]
+    assert conversion["row_received"] is False
+
+    reports.missing.clear()
+    reports.empty_conversion_days = {YESTERDAY}
+    result = load(local_history, reports)
+    assert result["missing_report_days"] == []
+    last = status(local_history, day=YESTERDAY)
+    conversion, = last["day"]["conversions"]
+    assert conversion["value"] == 3 and not conversion["complete"]
+    assert conversion["row_received"] is True
 
 
 def test_failure_mid_backfill_leaves_history_intact(local_history):
