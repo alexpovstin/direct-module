@@ -30,6 +30,7 @@ class Reports:
     def __init__(self):
         self.windows = []
         self.missing = set()
+        self.empty_conversion_days = set()
         self.cost = 1_234_567
         self.conversions = 0
         self.fail_start = None
@@ -52,10 +53,10 @@ class Reports:
         if start == self.fail_start:
             raise httpx.ConnectError("synthetic transport failure", request=request)
         rows = [f"Date\tImpressions\tClicks\tCost\tConversions_7_{model}"]
-        rows.extend(
-            f"{day}\t140\t9\t{self.cost}\t{self.conversions}"
-            for day in report_days(start, end) if day not in self.missing
-        )
+        for day in report_days(start, end):
+            if day not in self.missing:
+                conversions = "--" if day in self.empty_conversion_days else self.conversions
+                rows.append(f"{day}\t140\t9\t{self.cost}\t{conversions}")
         return httpx.Response(200, text="\n".join(rows) + "\n")
 
 
@@ -135,6 +136,28 @@ def test_gaps_and_missed_days_are_recovered_on_next_manual_refresh(local_history
     assert reports.windows[1][0] == TODAY
     assert reports.windows[-1][1] == later - timedelta(days=1)
     assert status(local_history)["complete_days"] == 41
+
+
+def test_coverage_distinguishes_empty_conversions_from_absent_report_rows(local_history):
+    no_conversion = TODAY - timedelta(days=19)
+    no_row = TODAY - timedelta(days=8)
+    reports = Reports()
+    reports.empty_conversion_days = {no_conversion}
+    reports.missing = {no_row}
+    result = load(local_history, reports, goals=(7,), vat="included")
+    saved = status(local_history, day=no_conversion)
+
+    assert result["received_days"] == 29
+    assert result["not_returned_days"] == [no_row.isoformat()]
+    for coverage in (result, saved):
+        assert coverage["statistics_complete_days"] == 29
+        assert coverage["conversions_complete_days"] == coverage["complete_days"] == 28
+        assert coverage["missing_days"] == [no_conversion.isoformat(), no_row.isoformat()]
+        assert coverage["missing_details"] == [
+            {"date": no_conversion.isoformat(), "statistics_complete": True, "conversions_complete": False},
+            {"date": no_row.isoformat(), "statistics_complete": False, "conversions_complete": False},
+        ]
+    assert saved["day"]["conversions"][0]["value"] is None
 
 
 def test_sparse_refresh_keeps_a_previous_value_and_marks_the_day_incomplete(local_history):

@@ -1,6 +1,7 @@
 """Manual import of completed Moscow reporting days into SQLite."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -42,9 +43,9 @@ class HistoryScope:
         return {"client_id": self.client_id, "currency": self.currency, "vat": self.vat}
 
 
-def full_days(
+def completed_days(
     session: Session, scope: HistoryScope, start: date, end: date,
-) -> set[date]:
+) -> tuple[set[date], set[date]]:
     stats, conversions = DailyAccountStat, DailyGoalConversion
     reported = set(session.scalars(
         select(stats.day).filter_by(**scope.dimensions(), complete=True)
@@ -57,7 +58,26 @@ def full_days(
         .group_by(conversions.day)
         .having(func.count() == len(scope.goals)),
     ))
-    return reported & goals
+    return reported, goals
+
+
+def coverage_summary(days: Iterable[date], statistics: set[date], conversions: set[date]) -> dict:
+    complete = statistics & conversions
+    missing = [
+        {
+            "date": day.isoformat(),
+            "statistics_complete": day in statistics,
+            "conversions_complete": day in conversions,
+        }
+        for day in days if day not in complete
+    ]
+    return {
+        "complete_days": len(complete),
+        "statistics_complete_days": len(statistics),
+        "conversions_complete_days": len(conversions),
+        "missing_days": [item["date"] for item in missing],
+        "missing_details": missing,
+    }
 
 
 def plan_days(
@@ -81,8 +101,8 @@ def plan_days(
     # Every committed range keeps its gaps visible. A manual refresh addresses those gaps
     # and any missed days, while re-reading the seven most recent completed days.
     requested = set(report_days(profile.date_from, end))
-    complete = full_days(session, scope, profile.date_from, end)
-    return sorted((requested - complete) | set(report_days(recent_start, end)))
+    statistics, conversions = completed_days(session, scope, profile.date_from, end)
+    return sorted((requested - (statistics & conversions)) | set(report_days(recent_start, end)))
 
 
 def report_windows(days: list[date]):
@@ -121,8 +141,9 @@ def save_rows(session: Session, table, rows: list[dict], value_fields: tuple[str
 def save_daily_rows(
     session: Session, scope: HistoryScope, days: list[date], returned: dict[date, DailyStatistics],
     checked_at: str,
-) -> list[date]:
-    metrics, conversions, missing = [], [], []
+) -> tuple[set[date], set[date]]:
+    metrics, conversions = [], []
+    complete_statistics, complete_conversions = set(), set()
     dimensions = scope.dimensions()
     goal_columns = {goal: f"Conversions_{goal}_{scope.attribution}" for goal in scope.goals}
     for day in days:
@@ -139,11 +160,13 @@ def save_daily_rows(
             "cost_micros": cost,
             "complete": metric_complete,
         })
+        if metric_complete:
+            complete_statistics.add(day)
 
-        day_complete = metric_complete
+        goals_complete = True
         for goal, column in goal_columns.items():
             value = sqlite_integer(row.conversions[column]) if row is not None else None
-            day_complete = day_complete and value is not None
+            goals_complete = goals_complete and value is not None
             conversions.append({
                 **identity,
                 "goal_id": goal,
@@ -151,14 +174,14 @@ def save_daily_rows(
                 "conversions": value,
                 "complete": value is not None,
             })
-        if not day_complete:
-            missing.append(day)
+        if goals_complete:
+            complete_conversions.add(day)
     save_rows(
         session, DailyAccountStat.__table__, metrics,
         ("impressions", "clicks", "cost_micros"),
     )
     save_rows(session, DailyGoalConversion.__table__, conversions, ("conversions",))
-    return missing
+    return complete_statistics, complete_conversions
 
 
 def sync_history(
@@ -234,7 +257,9 @@ def sync_history(
                 "history_changed", "Подключение или история изменились во время загрузки. Повторите её.", 409,
             )
         checked_at = timestamp()
-        missing = save_daily_rows(session, scope, days, returned, checked_at)
+        statistics, conversions = save_daily_rows(session, scope, days, returned, checked_at)
+        coverage = coverage_summary(days, statistics, conversions)
+        missing = coverage["missing_days"]
         # Activate a new slice only when its requested history is complete.
         activated = current is None or scope == old_scope or not missing
         if activated:
@@ -255,7 +280,8 @@ def sync_history(
         "active": activated,
         "checked_days": len(days),
         "received_days": len(returned),
-        "missing_days": [day.isoformat() for day in missing],
+        "not_returned_days": [day.isoformat() for day in days if day not in returned],
+        **coverage,
         "ranges": [{"date_from": start.isoformat(), "date_to": end.isoformat()} for start, end in windows],
         "checked_at": checked_at,
     }
@@ -268,7 +294,7 @@ def history_status(session: Session, account_id: int, *, day: date | None = None
     if profile is None:
         return {"configured": False}
     scope = HistoryScope.from_profile(profile)
-    complete = full_days(session, scope, profile.date_from, profile.date_to)
+    statistics, conversions = completed_days(session, scope, profile.date_from, profile.date_to)
     result = {
         "configured": True,
         "currency": scope.currency,
@@ -278,11 +304,7 @@ def history_status(session: Session, account_id: int, *, day: date | None = None
         "date_from": profile.date_from.isoformat(),
         "date_to": profile.date_to.isoformat(),
         "last_success_at": profile.last_success_at,
-        "complete_days": len(complete),
-        "missing_days": [
-            day.isoformat() for day in report_days(profile.date_from, profile.date_to)
-            if day not in complete
-        ],
+        **coverage_summary(report_days(profile.date_from, profile.date_to), statistics, conversions),
     }
     if day is not None:
         identity = {**scope.dimensions(), "day": day}
