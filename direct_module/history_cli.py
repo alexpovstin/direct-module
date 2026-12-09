@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .config import Settings
 from .db import open_engine, transaction
 from .errors import ModuleError
-from .history import history_status, sync_history
+from .history import check_goal_conversions, history_status, sync_history
 from .models import Account, Connection, Permission
 from .secrets import EncryptedSecrets
 from .yandex_common import YandexTransport
@@ -25,13 +25,21 @@ def positive_id(value: str) -> int:
     return int(value)
 
 
+def expected_conversions(value: str) -> tuple[int, int]:
+    goal, _, count = value.partition("=")
+    if not count.isascii() or not count.isdecimal() or len(count) > 20:
+        raise argparse.ArgumentTypeError("Укажите ID цели и число из кабинета в формате ID=ЧИСЛО.")
+    return positive_id(goal), int(count)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Дневная история Яндекс Директа в SQLite")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("accounts", help="показать аккаунты с разрешением на чтение расходов")
     sync = commands.add_parser("sync", help="загрузить или обновить историю")
     status = commands.add_parser("status", help="показать полноту истории")
-    for command in (sync, status):
+    check = commands.add_parser("check-goals", help="сверить конверсии с API за один день")
+    for command in (sync, status, check):
         command.add_argument("--account", type=positive_id, required=True, help="локальный ID аккаунта")
     sync.add_argument("--goal", action="append", type=positive_id, help="ID цели, можно повторять")
     sync.add_argument("--vat", choices=("included", "excluded"), help="режим НДС")
@@ -39,6 +47,11 @@ def main() -> int:
     sync.add_argument("--from", dest="date_from", type=date.fromisoformat, help="начало периода YYYY-MM-DD")
     sync.add_argument("--to", dest="date_to", type=date.fromisoformat, help="конец периода YYYY-MM-DD")
     status.add_argument("--date", type=date.fromisoformat, help="показать значения за выбранный день")
+    check.add_argument("--date", type=date.fromisoformat, required=True, help="дата отчёта YYYY-MM-DD")
+    check.add_argument(
+        "--expect", type=expected_conversions, action="append", required=True, metavar="ID=ЧИСЛО",
+        help="ID цели и число конверсий в кабинете, можно повторять для разных целей",
+    )
     args = parser.parse_args()
     period = None
     if args.command == "sync":
@@ -46,6 +59,10 @@ def main() -> int:
             parser.error("Укажите обе даты через --from и --to.")
         if args.date_from is not None:
             period = (args.date_from, args.date_to)
+    if args.command == "check-goals":
+        expected = dict(args.expect)
+        if len(expected) != len(args.expect):
+            parser.error("Укажите каждую цель один раз.")
 
     engine = None
     try:
@@ -53,14 +70,18 @@ def main() -> int:
         if not settings.database.is_file():
             raise ModuleError("database_missing", "Локальная база Direct Module не найдена.")
         engine = open_engine(settings.database, read_only=args.command != "sync")
-        if args.command == "sync":
+        if args.command in {"sync", "check-goals"}:
             with httpx.Client(timeout=httpx.Timeout(10, connect=5), trust_env=False) as http:
                 direct = DirectV5(YandexTransport(http))
-                result = sync_history(
-                    engine, EncryptedSecrets(settings.master_key), direct, args.account,
-                    goals=tuple(args.goal) if args.goal else None, vat=args.vat,
-                    attribution=args.attribution, period=period,
-                )
+                secrets = EncryptedSecrets(settings.master_key)
+                if args.command == "sync":
+                    result = sync_history(
+                        engine, secrets, direct, args.account,
+                        goals=tuple(args.goal) if args.goal else None, vat=args.vat,
+                        attribution=args.attribution, period=period,
+                    )
+                else:
+                    result = check_goal_conversions(engine, secrets, direct, args.account, args.date, expected)
         else:
             with transaction(engine) as session:
                 if args.command == "status":

@@ -1,5 +1,8 @@
 import json
+import sys
 from datetime import date, timedelta
+from functools import partial
+from pathlib import Path
 
 import httpx
 import pytest
@@ -7,6 +10,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import delete, func, select
 from test_statistics_workflow import LOGIN, TOKEN, save_account
 
+from direct_module import history_cli
 from direct_module.db import open_engine, transaction
 from direct_module.errors import ModuleError
 from direct_module.history import history_status, sync_history
@@ -158,6 +162,57 @@ def test_coverage_distinguishes_empty_conversions_from_absent_report_rows(local_
             {"date": no_row.isoformat(), "statistics_complete": False, "conversions_complete": False},
         ]
     assert saved["day"]["conversions"][0]["value"] is None
+
+
+def test_check_goals_compares_one_day_without_changing_history(local_history, monkeypatch, capsys):
+    reports = Reports()
+    load(local_history, reports, goals=(7,), vat="excluded", attribution="AUTO")
+    engine, secrets = local_history
+    database = Path(engine.url.database)
+    original = database.read_bytes()
+    day = (TODAY - timedelta(days=8)).isoformat()
+    requested = []
+
+    def report(request):
+        if request.url.path.endswith("/clients"):
+            return reports(request)
+        assert request.url.path.endswith("/reports")
+        assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+        assert request.headers["Client-Login"] == LOGIN
+        params = json.loads(request.content)["params"]
+        requested.append(params["SelectionCriteria"])
+        assert params["Goals"] == [7, 11, 12]
+        assert params["AttributionModels"] == ["AUTO"]
+        assert params["IncludeVAT"] == "NO"
+        return httpx.Response(200, text=(
+            "Date\tImpressions\tClicks\tCost\tConversions_11_AUTO\tConversions_7_AUTO\tConversions_12_AUTO\n"
+            f"{day}\t140\t9\t1234567\t4\t--\t0\n"
+        ))
+
+    monkeypatch.setenv("DIRECT_MODULE_DB", str(database))
+    monkeypatch.delenv("DIRECT_MODULE_API_KEY", raising=False)
+    monkeypatch.setattr("direct_module.history.direct_today", lambda: TODAY)
+    monkeypatch.setattr(history_cli, "EncryptedSecrets", lambda _key: secrets)
+    monkeypatch.setattr(
+        history_cli.httpx, "Client", partial(httpx.Client, transport=httpx.MockTransport(report)),
+    )
+    monkeypatch.setattr(sys, "argv", [
+        "history_cli", "check-goals", "--account", "1", "--date", day,
+        "--expect", "7=0", "--expect", "11=4", "--expect", "12=1",
+    ])
+
+    assert history_cli.main() == 0
+    assert requested == [{"DateFrom": day, "DateTo": day}]
+    assert json.loads(capsys.readouterr().out) == {
+        "date": day,
+        "attribution": "AUTO",
+        "checks": [
+            {"position": 1, "result": "missing_value"},
+            {"position": 2, "result": "match"},
+            {"position": 3, "result": "different_value"},
+        ],
+    }
+    assert database.read_bytes() == original
 
 
 def test_sparse_refresh_keeps_a_previous_value_and_marks_the_day_incomplete(local_history):

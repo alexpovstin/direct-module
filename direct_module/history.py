@@ -287,6 +287,39 @@ def sync_history(
     }
 
 
+def check_goal_conversions(
+    engine: Engine, secrets: SecretStore, direct: DirectV5, account_id: int,
+    day: date, expected: dict[int, int],
+) -> dict:
+    parse_period(day, day, direct_today())
+    with transaction(engine) as session:
+        account = require_row(session, Account, account_id)
+        require_grant(session, "local", "get_spending", account.id)
+        profile = session.get(HistoryProfile, account.yandex_client_id)
+        if profile is None:
+            raise ModuleError("history_settings_required", "Выберите аккаунт с настроенной историей.")
+        connection = require_row(session, Connection, account.connection_id)
+    token, info, login = account_credentials(secrets, direct, connection, account)
+    if info.kind not in {"CLIENT", "SUBCLIENT"}:
+        raise ModuleError("unsupported_client_type", "Яндекс не подтвердил рекламодателя.")
+
+    rows = direct.statistics(
+        token, login, day, day, profile.vat, goals=tuple(expected), attribution=profile.attribution,
+    )
+    checks = []
+    for position, (goal, count) in enumerate(expected.items(), 1):
+        if not rows:
+            result = "missing_row"
+        else:
+            actual = rows[0].conversions[f"Conversions_{goal}_{profile.attribution}"]
+            if actual is None:
+                result = "missing_value"
+            else:
+                result = "match" if actual == count else "different_value"
+        checks.append({"position": position, "result": result})
+    return {"date": day.isoformat(), "attribution": profile.attribution, "checks": checks}
+
+
 def history_status(session: Session, account_id: int, *, day: date | None = None) -> dict:
     account = require_row(session, Account, account_id)
     require_grant(session, "local", "get_spending", account.id)
