@@ -1,0 +1,250 @@
+import json
+from datetime import date, timedelta
+
+import httpx
+import pytest
+from cryptography.fernet import Fernet
+from sqlalchemy import delete, func, select
+from test_statistics_workflow import LOGIN, TOKEN, save_account
+
+from direct_module.db import open_engine, transaction
+from direct_module.errors import ModuleError
+from direct_module.history import history_status, sync_history
+from direct_module.models import (
+    Account,
+    Connection,
+    DailyAccountStat,
+    DailyGoalConversion,
+    HistoryProfile,
+    Permission,
+)
+from direct_module.secrets import EncryptedSecrets
+from direct_module.yandex_common import YandexTransport
+from direct_module.yandex_v5 import DirectV5, report_days
+
+TODAY = date(2026, 12, 9)
+YESTERDAY = TODAY - timedelta(days=1)
+
+
+class Reports:
+    def __init__(self):
+        self.windows = []
+        self.missing = set()
+        self.cost = 1_234_567
+        self.conversions = 0
+        self.fail_start = None
+
+    def __call__(self, request):
+        assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+        assert request.headers["Client-Login"] == LOGIN
+        if request.url.path.endswith("/clients"):
+            return httpx.Response(200, json={"result": {"Clients": [{
+                "Login": LOGIN, "ClientId": 21, "Currency": "RUB", "Type": "SUBCLIENT",
+            }]}})
+        assert request.url.path.endswith("/reports")
+        params = json.loads(request.content)["params"]
+        start = date.fromisoformat(params["SelectionCriteria"]["DateFrom"])
+        end = date.fromisoformat(params["SelectionCriteria"]["DateTo"])
+        assert params["Goals"] == [7]
+        assert params["FieldNames"] == ["Date", "Impressions", "Clicks", "Cost", "Conversions"]
+        model, = params["AttributionModels"]
+        self.windows.append((start, end, model, params["IncludeVAT"]))
+        if start == self.fail_start:
+            raise httpx.ConnectError("synthetic transport failure", request=request)
+        rows = [f"Date\tImpressions\tClicks\tCost\tConversions_7_{model}"]
+        rows.extend(
+            f"{day}\t140\t9\t{self.cost}\t{self.conversions}"
+            for day in report_days(start, end) if day not in self.missing
+        )
+        return httpx.Response(200, text="\n".join(rows) + "\n")
+
+
+@pytest.fixture
+def local_history(tmp_path):
+    key = Fernet.generate_key().decode()
+    db = tmp_path / "synthetic history.sqlite3"
+    save_account(db, key, "agency")
+    engine = open_engine(db)
+    try:
+        yield engine, EncryptedSecrets(key)
+    finally:
+        engine.dispose()
+
+
+def load(local_history, reports, *, today=TODAY, **settings):
+    engine, secrets = local_history
+    with httpx.Client(transport=httpx.MockTransport(reports)) as http:
+        return sync_history(engine, secrets, DirectV5(YandexTransport(http)), 1, today=today, **settings)
+
+
+def status(local_history, *, day=None, account_id=1):
+    engine, _ = local_history
+    with transaction(engine) as session:
+        return history_status(session, account_id, day=day)
+
+
+def test_first_import_and_seven_day_refresh_replace_rows(local_history):
+    reports = Reports()
+    result = load(local_history, reports, goals=(7,), vat="included")
+    assert result["received_days"] == result["checked_days"] == 30
+    assert [(end - start).days + 1 for start, end, _, _ in reports.windows] == [7, 7, 7, 7, 2]
+    assert reports.windows[0][0] == TODAY - timedelta(days=30)
+    assert reports.windows[-1][1] == YESTERDAY
+    assert all((model, vat) == ("AUTO", "YES") for _, _, model, vat in reports.windows)
+    before = status(local_history, day=YESTERDAY)
+    assert before["complete_days"] == 30
+    conversion, = before["day"]["conversions"]
+    assert conversion["goal"] == 7 and conversion["value"] == 0 and conversion["complete"]
+    assert conversion["checked_at"] == result["checked_at"]
+    assert before["day"]["statistics"]["cost"] == "1.234567"
+
+    reports.windows.clear()
+    reports.cost = 9_876_543
+    reports.conversions = 4
+    result = load(local_history, reports)
+    assert result["checked_days"] == 7
+    assert reports.windows == [(TODAY - timedelta(days=7), YESTERDAY, "AUTO", "YES")]
+    refreshed = status(local_history, day=YESTERDAY)
+    assert refreshed["complete_days"] == 30
+    assert refreshed["day"]["statistics"]["cost"] == "9.876543"
+    assert refreshed["day"]["conversions"][0]["value"] == 4
+    engine, _ = local_history
+    with transaction(engine) as session:
+        assert session.scalar(select(func.count()).select_from(DailyAccountStat)) == 30
+        assert session.scalar(select(func.count()).select_from(DailyGoalConversion)) == 30
+
+
+def test_gaps_and_missed_days_are_recovered_on_next_manual_refresh(local_history):
+    old_gap = TODAY - timedelta(days=20)
+    reports = Reports()
+    reports.missing = {old_gap}
+    result = load(local_history, reports, goals=(7,), vat="included")
+    assert result["missing_days"] == [old_gap.isoformat()]
+    incomplete = status(local_history, day=old_gap)
+    assert incomplete["last_success_at"] is None
+    assert incomplete["day"]["statistics"]["cost"] is None
+    conversion, = incomplete["day"]["conversions"]
+    assert conversion["value"] is None and not conversion["complete"]
+
+    reports.missing.clear()
+    reports.windows.clear()
+    later = TODAY + timedelta(days=11)
+    result = load(local_history, reports, today=later)
+    assert result["checked_days"] == 12
+    assert reports.windows[0][:2] == (old_gap, old_gap)
+    assert reports.windows[1][0] == TODAY
+    assert reports.windows[-1][1] == later - timedelta(days=1)
+    assert status(local_history)["complete_days"] == 41
+
+
+def test_sparse_refresh_keeps_a_previous_value_and_marks_the_day_incomplete(local_history):
+    reports = Reports()
+    reports.conversions = 3
+    load(local_history, reports, goals=(7,), vat="included")
+    before = status(local_history)
+    reports.missing = {YESTERDAY}
+    result = load(local_history, reports)
+    assert result["missing_days"] == [YESTERDAY.isoformat()]
+    last = status(local_history, day=YESTERDAY)
+    assert last["last_success_at"] == before["last_success_at"]
+    assert last["complete_days"] == 29
+    assert last["day"]["statistics"]["cost"] == "1.234567"
+    assert not last["day"]["statistics"]["complete"]
+    conversion, = last["day"]["conversions"]
+    assert conversion["value"] == 3 and not conversion["complete"]
+
+
+def test_failure_mid_backfill_leaves_history_intact(local_history):
+    reports = Reports()
+    load(local_history, reports, goals=(7,), vat="included")
+    old_day = TODAY - timedelta(days=30)
+    before = status(local_history, day=old_day)
+    reports.cost = 7_000_000
+    reports.fail_start = TODAY - timedelta(days=23)
+    with pytest.raises(ModuleError, match="Не удалось связаться") as error:
+        load(local_history, reports, period=(old_day, YESTERDAY))
+    assert error.value.code == "yandex_unreachable"
+    assert status(local_history, day=old_day) == before
+
+    reports.fail_start = None
+    load(local_history, reports, period=(old_day, YESTERDAY))
+    assert status(local_history, day=old_day)["day"]["statistics"]["cost"] == "7"
+
+
+def test_changes_of_vat_and_attribution_preserve_prior_slices(local_history):
+    reports = Reports()
+    load(local_history, reports, goals=(7,), vat="included")
+    reports.missing = {YESTERDAY}
+    incomplete = load(local_history, reports, attribution="LC", vat="excluded")
+    assert not incomplete["active"]
+    assert status(local_history)["attribution"] == "AUTO"
+    assert status(local_history)["vat"] == "included"
+
+    reports.missing.clear()
+    reports.conversions = 2
+    assert load(local_history, reports, attribution="LC", vat="excluded")["active"]
+    assert status(local_history)["attribution"] == "LC"
+    assert status(local_history)["vat"] == "excluded"
+    engine, _ = local_history
+    with transaction(engine) as session:
+        versions = session.scalars(
+            select(DailyGoalConversion).where(DailyGoalConversion.day == YESTERDAY),
+        ).all()
+        assert {(row.attribution, row.vat, row.conversions) for row in versions} == {
+            ("AUTO", "included", 0), ("LC", "excluded", 2),
+        }
+
+
+def test_overlapping_import_cannot_write_after_a_newer_commit(local_history):
+    initial = Reports()
+    load(local_history, initial, goals=(7,), vat="included")
+    newer = Reports()
+    newer.cost = 2_500_000
+
+    def overlap(request):
+        if request.url.path.endswith("/reports"):
+            load(local_history, newer)
+        return initial(request)
+
+    with pytest.raises(ModuleError) as error:
+        load(local_history, overlap)
+    assert error.value.code == "history_changed"
+    assert status(local_history, day=YESTERDAY)["day"]["statistics"]["cost"] == "2.5"
+    engine, _ = local_history
+    with transaction(engine) as session:
+        assert session.get(HistoryProfile, 21).revision == 2
+
+
+def test_same_advertiser_history_is_available_under_a_second_authorized_connection(local_history):
+    load(local_history, Reports(), goals=(7,), vat="included")
+    engine, secrets = local_history
+    with transaction(engine) as session:
+        connection = Connection(
+            name="Second synthetic connection", kind="agency", token_ciphertext=secrets.encrypt(TOKEN),
+        )
+        session.add(connection)
+        session.flush()
+        account = Account(
+            login=LOGIN, yandex_client_id=21, route="agency", connection_id=connection.id,
+        )
+        session.add(account)
+        session.flush()
+        session.add(Permission(principal="local", operation="get_spending", target_id=account.id))
+        account_id = account.id
+    assert status(local_history, account_id=account_id) == status(local_history)
+
+
+def test_history_requires_local_account_permission_before_requesting_api(local_history):
+    engine, _ = local_history
+    with transaction(engine) as session:
+        session.execute(delete(Permission))
+
+    def forbidden_request(_request):
+        pytest.fail("A denied account should never make a Yandex request.")
+
+    with pytest.raises(ModuleError) as error:
+        load(local_history, forbidden_request, goals=(7,), vat="included")
+    assert error.value.code == "permission_denied"
+    with pytest.raises(ModuleError) as error:
+        status(local_history)
+    assert error.value.code == "permission_denied"

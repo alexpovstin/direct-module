@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy import JSON, ForeignKey, LargeBinary, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -105,3 +107,45 @@ class AuditEntry(Base):
     target_id: Mapped[int | None] = mapped_column()
     status: Mapped[str] = mapped_column(String(20))
     code: Mapped[str | None] = mapped_column(String(60))
+
+
+class HistoryProfile(Base):
+    __tablename__ = "history_profiles"
+
+    client_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    currency: Mapped[str] = mapped_column(String(12))
+    vat: Mapped[str] = mapped_column(String(12))
+    attribution: Mapped[str] = mapped_column(String(32))
+    goals: Mapped[list[int]] = mapped_column(JSON)
+    date_from: Mapped[date]
+    date_to: Mapped[date]
+    last_success_at: Mapped[str | None] = mapped_column(String(32))
+    revision: Mapped[int]
+
+
+class DailyAccountStat(Base):
+    __tablename__ = "daily_account_stats"
+
+    client_id: Mapped[int] = mapped_column(primary_key=True)
+    currency: Mapped[str] = mapped_column(String(12), primary_key=True)
+    vat: Mapped[str] = mapped_column(String(12), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    impressions: Mapped[int | None]
+    clicks: Mapped[int | None]
+    cost_micros: Mapped[int | None]
+    complete: Mapped[bool]
+    checked_at: Mapped[str] = mapped_column(String(32))
+
+
+class DailyGoalConversion(Base):
+    __tablename__ = "daily_goal_conversions"
+
+    client_id: Mapped[int] = mapped_column(primary_key=True)
+    currency: Mapped[str] = mapped_column(String(12), primary_key=True)
+    vat: Mapped[str] = mapped_column(String(12), primary_key=True)
+    attribution: Mapped[str] = mapped_column(String(32), primary_key=True)
+    goal_id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    conversions: Mapped[int | None]
+    complete: Mapped[bool]
+    checked_at: Mapped[str] = mapped_column(String(32))
