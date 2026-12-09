@@ -140,11 +140,15 @@ class YandexStub:
         assert request.headers["skipReportSummary"] == "true"
         params = data["params"]
         assert params["ReportType"] == "ACCOUNT_PERFORMANCE_REPORT"
-        assert params["FieldNames"] == ["Date", "Cost"]
         if self.report_status != 200:
             return httpx.Response(self.report_status, headers={"retryIn": "20"})
         start = date.fromisoformat(params["SelectionCriteria"]["DateFrom"])
         end = date.fromisoformat(params["SelectionCriteria"]["DateTo"])
+        if params["FieldNames"] == ["Date", "Impressions", "Clicks", "Cost", "Conversions"]:
+            return httpx.Response(
+                200, text=f"Date\tImpressions\tClicks\tCost\tConversions\n{end}\t9\t2\t1000\t1\n",
+            )
+        assert params["FieldNames"] == ["Date", "Cost"]
         lines = ["Date\tCost", f"{end}\t{self.report_cost}"]
         if start < end:
             lines.append(f"{end - timedelta(days=1)}\t40000000")
@@ -619,3 +623,34 @@ def test_contact_is_scoped_to_its_local_organization(module):
     )
     assert response.status_code == 200
     assert "Контакт" not in response.text and "contacts" not in response.text
+
+
+def test_account_catalog_checks_are_independent_and_reset_on_token_change(module):
+    client, stub, _ = module
+    stub.chief_login = "synthetic-chief"
+    cid, account = own_account(client)
+    path = f"/accounts/{account}/verify"
+    checks = admin(client, "/catalog")["accounts"][0]["checks"]
+    assert checks["identity"]["identity"]["chief_login"] == "synthetic-chief"
+    assert checks["reports"] is checks["balance"] is None
+
+    calls = len(stub.calls)
+    admin(client, path + "/reports", "POST", status=403)
+    assert len(stub.calls) == calls
+    grant(client, "get_spending", account)
+    grant(client, "get_balance", account)
+    assert admin(client, path + "/reports", "POST")["status"] == "confirmed"
+
+    stub.balance_error = 54
+    denied = admin(client, path + "/balance", "POST")
+    assert denied["status"] == "denied"
+    assert denied["diagnostic"]["code"] == "yandex_access_denied"
+    checks = admin(client, "/catalog")["accounts"][0]["checks"]
+    assert checks["reports"]["status"] == "confirmed"
+    assert checks["balance"] == denied
+    assert checks["identity"]["identity"]["kind"] == "CLIENT"
+
+    admin(client, f"/accounts/{account}", "PUT", {"shared_account_id": 55})
+    assert admin(client, "/catalog")["accounts"][0]["checks"]["balance"] is None
+    admin(client, f"/connections/{cid}/token", "PUT", {"oauth_token": TEST_OAUTH})
+    assert all(value is None for value in admin(client, "/catalog")["accounts"][0]["checks"].values())

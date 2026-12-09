@@ -99,6 +99,17 @@ def account_view(row: Account) -> dict:
     }
 
 
+def account_catalog_view(row: Account) -> dict:
+    return {
+        **account_view(row),
+        "checks": {
+            "identity": row.identity_check,
+            "reports": row.reports_check,
+            "balance": row.balance_check,
+        },
+    }
+
+
 def save_organization(session: Session, data: OrganizationInput, identifier: int | None) -> dict:
     if identifier is None:
         row = Organization(name=data.name, aliases=[])
@@ -127,6 +138,8 @@ def update_account(session: Session, account: Account, settings: AccountSettings
     if settings.organization_id is not None:
         require_row(session, Organization, settings.organization_id)
     account.organization_id = settings.organization_id
+    if account.shared_account_id != settings.shared_account_id:
+        account.balance_check = None
     account.shared_account_id = settings.shared_account_id
     account.balance_vat = settings.balance_vat
     return account_view(account)

@@ -9,13 +9,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .catalog import (
-    account_view,
+    account_catalog_view,
     audit,
     connection_view,
     organization_view,
@@ -28,7 +28,7 @@ from .catalog import (
 from .config import Settings
 from .db import open_engine, transaction
 from .errors import ModuleError
-from .executor import Executor
+from .executor import AccountCheck, Executor
 from .finance import cached_summary
 from .interpreter import DeterministicInterpreter, Interpreter
 from .models import (
@@ -228,7 +228,8 @@ def create_app(
                 )
             ],
             "accounts": [
-                account_view(row) for row in session.scalars(select(Account).order_by(Account.id))
+                account_catalog_view(row)
+                for row in session.scalars(select(Account).order_by(Account.id))
             ],
             "connections": [
                 connection_view(row)
@@ -311,6 +312,10 @@ def create_app(
         row.token_ciphertext = secrets.encrypt(read_token(data.oauth_token.get_secret_value()))
         row.status = "unchecked"
         row.identity = row.diagnostic = row.checked_at = None
+        session.execute(
+            update(Account).where(Account.connection_id == identifier)
+            .values(identity_check=None, reports_check=None, balance_check=None)
+        )
         audit(session, "local", "replace_token", row.id)
         return connection_view(row)
 
@@ -333,6 +338,13 @@ def create_app(
         result = update_account(session, require_row(session, Account, identifier), data)
         audit(session, "local", "save_account", identifier)
         return result
+
+    @admin.post("/accounts/{identifier}/verify/{check}")
+    def verify_account(
+        identifier: int, check: AccountCheck, executor: Executor = Depends(get_executor),
+        session: Session = Depends(session_scope),
+    ):
+        return executor.verify_account(session, identifier, check)
 
     @admin.put("/permissions")
     def permission(data: PermissionInput, session: Session = Depends(session_scope)):
