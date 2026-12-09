@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from .errors import ModuleError
 from .models import Account, AuditEntry, Connection, Organization, Permission
 from .schemas import AccountSettings, OrganizationInput, PermissionInput
+from .secrets import SecretStore
+from .yandex_v5 import ClientInfo, DirectV5
 
 GLOBAL_OPERATIONS = frozenset({"list_organizations", "list_accounts"})
 CONNECTION_OPERATIONS = frozenset({"check_connection", "discover_accounts"})
@@ -26,6 +28,26 @@ def permitted(session: Session, principal: str, operation: str, target_id: int =
 def require_grant(session: Session, principal: str, operation: str, target_id: int = 0) -> None:
     if not permitted(session, principal, operation, target_id):
         raise ModuleError("permission_denied", "Выдайте разрешение в одноимённом разделе.", 403)
+
+
+def account_credentials(
+    secrets: SecretStore,
+    v5: DirectV5,
+    connection: Connection,
+    account: Account,
+) -> tuple[str, ClientInfo, str | None]:
+    token = secrets.decrypt(connection.token_ciphertext)
+    header_login = None if account.route == "own" else account.login
+    info = v5.client(token, header_login)
+    if info.client_id != account.yandex_client_id or (
+        account.route == "own" and info.login != account.login
+    ):
+        raise ModuleError(
+            "account_identity_changed",
+            "Логин или ID аккаунта больше не совпадает с привязкой.",
+            403,
+        )
+    return token, info, header_login
 
 
 def audit(
