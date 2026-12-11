@@ -18,20 +18,21 @@
   th, td { padding: 9px 5px; text-align: right; border-bottom: 1px solid #e4e9ef; overflow-wrap: anywhere; }
   th { font-size: 13px; color: #415670; }
   th:first-child, td:first-child { text-align: left; }
+  main.soft { background: #edf3fa; }
+  .soft .metric { background: #fff; }
+  .report-block { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .report-block h2, .report-block p { margin: 0; }
+  .metric small { display: block; margin-top: 6px; color: #415670; }
   footer { margin-top: 18px; color: #415670; font-size: 13px; }
   footer p:last-child { margin-bottom: 0; }
 </style>
 </head>
 <body>
-<main>
+<main class="$theme">
 <h1>$title</h1>
 <p class="organization">$organization</p>
 <p class="period">$period · $currency · $vat</p>
-<div class="metrics">$metrics</div>
-<table aria-label="Статистика по дням">
-<thead><tr><th>Дата</th>$headers</tr></thead>
-<tbody>$rows</tbody>
-</table>
+$content
 <footer>
 <p>$source · $generated</p>
 $missing

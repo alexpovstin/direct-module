@@ -59,7 +59,11 @@ def report_value(value: Decimal | int | None) -> str:
     return f"{value:,}".replace(",", " ")
 
 
-def build_html(report: Report, selected: list[ReportMetric] | None = None) -> str:
+def build_html(
+    report: Report, selected: list[ReportMetric] | None = None, *,
+    title: str | None = None, content: str | None = None, columns_count: int | None = None,
+    theme: str = "light", missing_values: bool = False,
+) -> str:
     template = Template((Path(__file__).parent / "templates" / "report.html").read_text(
         encoding="utf-8"
     ))
@@ -80,20 +84,26 @@ def build_html(report: Report, selected: list[ReportMetric] | None = None) -> st
     period = report.start.strftime("%d.%m.%Y")
     if report.start != report.end:
         period += f" — {report.end:%d.%m.%Y}"
+    if content is None:
+        headers = "".join(f"<th>{label}</th>" for label in labels.values())
+        content = (
+            f'<div class="metrics">{"".join(metrics)}</div>'
+            '<table aria-label="Статистика по дням">'
+            f'<thead><tr><th>Дата</th>{headers}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
+        )
     return template.substitute(
-        title=TITLES[report.kind],
+        title=escape(title or TITLES[report.kind]),
         organization=escape(report.organization),
         period=period,
         currency=escape(report.currency),
         vat=VAT_LABELS[report.vat],
-        metrics="".join(metrics),
-        metric_count=len(labels),
-        headers="".join(f"<th>{label}</th>" for label in labels.values()),
-        rows="".join(rows),
+        content=content,
+        metric_count=columns_count or len(labels),
+        theme="soft" if theme == "soft" else "light",
         source="Демонстрационные данные" if report.demo else "Яндекс Директ",
         generated=f"Выгрузка {report.generated_at.astimezone(MOSCOW):%d.%m.%Y %H:%M} МСК",
         missing="<p>— означает, что показатель не получен для даты или всего периода.</p>"
-        if missing else "",
+        if (missing if columns_count is None else missing_values) else "",
     )
 
 
@@ -109,6 +119,7 @@ def demo_report(kind: str, generated_at: datetime) -> Report:
 def load_report(
     settings: Settings, account_id: int, kind: str, vat: str,
     *, transport: httpx.BaseTransport | None = None,
+    period: tuple[date, date] | None = None, goal: int | None = None,
 ) -> Report:
     if not settings.database.is_file():
         raise ModuleError("database_missing", "Локальная база Direct Module не найдена.")
@@ -124,7 +135,7 @@ def load_report(
     finally:
         engine.dispose()
 
-    start, end = report_period(datetime.now(MOSCOW).date(), kind)
+    start, end = period or report_period(datetime.now(MOSCOW).date(), kind)
     with httpx.Client(
         transport=transport, timeout=httpx.Timeout(10, connect=5), trust_env=False,
         follow_redirects=False,
@@ -135,7 +146,21 @@ def load_report(
         )
         if info.currency is None:
             raise ModuleError("report_currency_unknown", "Яндекс не подтвердил валюту отчёта.")
-        rows = direct.statistics(token, login, start, end, vat)
+        rows = []
+        for first in report_days(start, end):
+            if (first - start).days % 7:
+                continue
+            last = min(first + timedelta(days=6), end)
+            try:
+                rows.extend(direct.statistics(
+                    token, login, first, last, vat, goals=(goal,) if goal else (),
+                    attribution="AUTO" if goal else None,
+                ))
+            except ModuleError as error:
+                if not goal or error.code not in {"yandex_error", "invalid_yandex_response"}:
+                    raise
+                # Preserve other metrics when the selected goal is unavailable.
+                rows.extend(direct.statistics(token, login, first, last, vat))
     return Report(kind, name, start, end, info.currency, vat, datetime.now(MOSCOW), rows)
 
 

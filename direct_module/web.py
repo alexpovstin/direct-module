@@ -1,9 +1,11 @@
+import asyncio
 import hmac
+import logging
 import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -43,6 +45,8 @@ from .models import (
     Organization,
     Permission,
 )
+from .report_delivery import Delivery, ReportStore, Timer
+from .report_layout import ReportLayout, layout_png
 from .report_preview import MOSCOW, build_html, demo_report, load_report, render_png
 from .schemas import (
     AccountInput,
@@ -85,10 +89,30 @@ def create_app(
     transport: httpx.BaseTransport | None = None,
     secrets: SecretStore | None = None,
     interpreter: Interpreter | None = None,
+    report_sender=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     engine = open_engine(settings.database)
     secrets = secrets or EncryptedSecrets(settings.master_key)
+
+    store = ReportStore(settings.database.with_suffix(".reports.sqlite3"))
+
+    def render_layout(layout, scheduled_at):
+        return layout_png(layout, scheduled_at, settings, transport=transport)
+
+    delivery = Delivery(store, render_layout, **({"send": report_sender} if report_sender else {}))
+    logger = logging.getLogger(__name__)
+
+    async def schedule_reports(stop):
+        while not stop.is_set():
+            try:
+                await asyncio.to_thread(delivery.tick, datetime.now(UTC))
+            except Exception:
+                logger.warning("Проверка таймеров отчётов завершилась ошибкой.")
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=30)
+            except TimeoutError:
+                pass
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -107,7 +131,13 @@ def create_app(
                     DirectLive4(yandex),
                     interpreter or DeterministicInterpreter(),
                 )
-                yield
+                stop = asyncio.Event()
+                scheduler = asyncio.create_task(schedule_reports(stop))
+                try:
+                    yield
+                finally:
+                    stop.set()
+                    await scheduler
         finally:
             engine.dispose()
 
@@ -219,6 +249,41 @@ def create_app(
         except RuntimeError as error:
             raise ModuleError("report_preview_unavailable", str(error), 503) from None
         return Response(png, media_type="image/png")
+
+    @admin.get("/reporting")
+    def reporting():
+        return store.list()
+
+    @admin.post("/reporting/reports")
+    def create_saved_report(data: ReportLayout):
+        return store.save_report(data, None)
+
+    @admin.put("/reporting/reports/{identifier}")
+    def update_saved_report(identifier: int, data: ReportLayout):
+        return store.save_report(data, identifier)
+
+    @admin.post("/reporting/preview")
+    def preview_layout(data: ReportLayout):
+        try:
+            return Response(render_layout(data, datetime.now(UTC)), media_type="image/png")
+        except RuntimeError as error:
+            raise ModuleError("report_preview_unavailable", str(error), 503) from None
+
+    @admin.post("/reporting/timers")
+    def create_timer(data: Timer):
+        return store.save_timer(data, None, datetime.now(UTC))
+
+    @admin.put("/reporting/timers/{identifier}")
+    def update_timer(identifier: int, data: Timer):
+        return store.save_timer(data, identifier, datetime.now(UTC))
+
+    @admin.post("/reporting/timers/{identifier}/send")
+    def send_report(identifier: int):
+        return delivery.run(identifier, store.timer(identifier), datetime.now(UTC))
+
+    @admin.post("/reporting/runs/{identifier}/retry")
+    def retry_report(identifier: int):
+        return delivery.retry(identifier)
 
     @admin.get("/catalog")
     def catalog(session: Session = Depends(session_scope)):
