@@ -157,7 +157,9 @@ def load_report(
                     attribution="AUTO" if goal else None,
                 ))
             except ModuleError as error:
-                if not goal or error.code not in {"yandex_error", "invalid_yandex_response"}:
+                if not goal or error.code not in {
+                    "yandex_error", "invalid_yandex_response", "yandex_access_denied",
+                }:
                     raise
                 # Preserve other metrics when the selected goal is unavailable.
                 rows.extend(direct.statistics(token, login, first, last, vat))
