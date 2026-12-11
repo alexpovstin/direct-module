@@ -619,3 +619,60 @@ def test_contact_is_scoped_to_its_local_organization(module):
     )
     assert response.status_code == 200
     assert "Контакт" not in response.text and "contacts" not in response.text
+
+
+def test_report_preview_requires_local_access_and_valid_options(module, monkeypatch):
+    client, stub, _ = module
+    rendered = []
+
+    def render(html, _chromium, *, width):
+        rendered.append((html, width))
+        return b"synthetic-png"
+
+    monkeypatch.setattr("direct_module.web.render_png", render)
+    options = {"kind": "weekly", "vat": "included", "metrics": ["clicks"], "width": 640}
+    path = ADMIN + "/reports/preview"
+    assert client.post(path, json=options).status_code == 403
+    assert client.post(path, headers=ADMIN_HEADERS, json=options | {"width": 2000}).status_code == 422
+    assert client.post(path, headers=ADMIN_HEADERS, json=options | {"metrics": []}).status_code == 422
+    assert not rendered
+    reply = client.post(path, headers=ADMIN_HEADERS, json=options)
+    assert reply.status_code == 200
+    assert reply.headers["content-type"] == "image/png"
+    assert reply.headers["cache-control"] == "no-store"
+    assert reply.content == b"synthetic-png"
+    html, width = rendered[0]
+    assert width == 640
+    assert "Демонстрационные данные" in html and "с НДС" in html
+    assert "<th>Клики</th>" in html and "<th>Показы</th>" not in html
+    assert not stub.calls
+
+
+def test_saved_report_keeps_traffic_when_selected_goal_is_denied(module, monkeypatch):
+    from decimal import Decimal
+
+    from direct_module.errors import ModuleError
+    from direct_module.yandex_v5 import DailyStatistics
+
+    client, _, _ = module
+    org = admin(client, "/organizations", "POST", {"name": "Проверка"}, 201)["id"]
+    _, account = own_account(client, organization_id=org)
+    grant(client, "get_spending", account)
+    attempts = []
+
+    def statistics(_direct, _token, _login, start, end, _vat, *, goals=(), attribution=None):
+        attempts.append((goals, attribution))
+        if goals:
+            raise ModuleError("yandex_access_denied", "Цель недоступна.", 403)
+        assert start == end
+        return [DailyStatistics(start, 19, 2, Decimal(10), {"Conversions": 99})]
+
+    monkeypatch.setattr("direct_module.yandex_v5.DirectV5.statistics", statistics)
+    monkeypatch.setattr("direct_module.report_layout.render_png", lambda html, _path: html.encode())
+    result = client.post(ADMIN + "/reporting/preview", headers=ADMIN_HEADERS, json={
+        "name": "Вчера", "account_id": account, "goal": 7,
+        "blocks": [{"type": "metric", "metric": "impressions"}, {"type": "metric", "metric": "conversions"}],
+    })
+    assert result.status_code == 200 and attempts == [((7,), "AUTO"), ((), None)]
+    assert "<strong>19</strong>" in result.text
+    assert "<strong>—</strong>" in result.text and "<strong>99</strong>" not in result.text

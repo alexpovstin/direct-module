@@ -54,6 +54,7 @@ let permissionAccount = null;
 let selectedContact = null;
 let navigation = 0;
 let fieldSequence = 0;
+let reportPreviewUrl = null;
 
 function node(tag, options = {}, ...children) {
   const element = document.createElement(tag);
@@ -70,12 +71,13 @@ function notify(message, error = false) {
   notice.textContent = message;
 }
 
-async function request(path, method = "GET", body) {
+async function request(path, method = "GET", body, responseType = "json") {
   const headers = {"X-Direct-Module": "local-admin"};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch("/api/v1/admin" + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (response.ok && responseType === "blob") return response.blob();
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(diagnostic(result.error) || "Запрос завершился с ошибкой.");
@@ -638,11 +640,274 @@ function commandConsole(data) {
     }), examples, output));
 }
 
+function clearReportPreview() {
+  if (reportPreviewUrl) URL.revokeObjectURL(reportPreviewUrl);
+  reportPreviewUrl = null;
+}
+
+const savedPeriods = [
+  ["daily", "Вчера"], ["previous_day", "Позавчера"], ["weekly", "Прошлая неделя (пн–вс)"],
+  ["last_days", "Последние N завершённых дней"], ["fixed", "Фиксированные даты"],
+];
+const savedMetrics = [
+  ["impressions", "Показы"], ["clicks", "Клики"], ["cost", "Расход"], ["conversions", "Конверсии"],
+];
+let openedReport = null;
+let openedTimer = null;
+
+function periodFields(current = {}) {
+  const kind = select("period", savedPeriods, current.kind || "daily");
+  const days = input("days", current.days || 7, {type: "number", min: 1, max: 31});
+  const start = input("start", current.start || "", {type: "date"});
+  const end = input("end", current.end || "", {type: "date"});
+  const fields = [field("Период", kind), field("Число дней", days),
+    field("Начало", start), field("Конец", end)];
+  function show() {
+    fields[1].hidden = kind.value !== "last_days";
+    fields[2].hidden = fields[3].hidden = kind.value !== "fixed";
+  }
+  kind.addEventListener("change", show);
+  show();
+  return {fields, values: () => ({
+    kind: kind.value, days: Number(days.value) || 7,
+    start: kind.value === "fixed" ? start.value || null : null,
+    end: kind.value === "fixed" ? end.value || null : null,
+  })};
+}
+
+function reportBlocks(initial) {
+  const list = node("div", {class: "form saved-blocks"});
+  function add(block) {
+    let read;
+    let fields;
+    if (block.type === "metric") {
+      const metric = select("metric", savedMetrics, block.metric);
+      const period = periodFields(block.period);
+      const comparison = select("comparison", [
+        ["none", "Без сравнения"], ["day", "Сдвиг на день назад"], ["week", "Сдвиг на неделю назад"],
+      ], block.comparison || "none");
+      fields = [field("Показатель", metric), ...period.fields, field("Сравнение", comparison)];
+      read = () => ({type: "metric", metric: metric.value, period: period.values(), comparison: comparison.value});
+    } else {
+      const value = input("text", block.text || "", {maxlength: 400});
+      fields = [field(block.type === "heading" ? "Заголовок" : "Текст", value)];
+      read = () => ({type: block.type, text: value.value.trim()});
+    }
+    const row = node("fieldset", {class: "form saved-block"}, fields);
+    row.readBlock = read;
+    const moveUp = button("Выше", () => {
+      if (row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+    });
+    const moveDown = button("Ниже", () => {
+      if (row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+    });
+    row.append(node("div", {class: "actions"}, moveUp, moveDown,
+      button("Удалить блок", () => row.remove())));
+    list.append(row);
+  }
+  initial.forEach(add);
+  const controls = node("div", {class: "actions"},
+    button("Добавить заголовок", () => add({type: "heading"})),
+    button("Добавить текст", () => add({type: "text"})),
+    button("Добавить показатель", () => add({type: "metric", metric: "impressions"})));
+  return {element: node("div", {}, list, controls),
+    values: () => [...list.children].map(row => row.readBlock())};
+}
+
+function savedReportPanel(data) {
+  const reports = data.reporting.reports;
+  const draft = reports.find(row => row.id === openedReport);
+  const chosen = select("saved_report", [["", "Новый отчёт"], ...reports.map(row => [row.id, row.name])],
+    draft?.id || "");
+  chosen.addEventListener("change", () => {
+    openedReport = Number(chosen.value) || null;
+    render();
+  });
+  const accounts = data.accounts.filter(row => row.organization_id != null).map(row => [
+    row.id, labelFor(data.organizations, row.organization_id) + " · " + row.login,
+  ]);
+  const account = select("account_id", [["", "Демонстрационные данные"], ...accounts], draft?.account_id || "");
+  const period = periodFields(draft?.period);
+  const blocks = reportBlocks(draft?.blocks || savedMetrics.map(([metric]) => ({type: "metric", metric})));
+  const preview = node("img", {class: "report-preview-image", alt: "Предпросмотр сохранённого отчёта"});
+  const download = node("a", {download: "report.png", hidden: ""}, "Скачать PNG");
+  function values() {
+    const data = new FormData(editor);
+    return {
+      version: 1, name: String(data.get("name")).trim(), account_id: Number(account.value) || null,
+      goal: Number(data.get("goal")) || null, vat: data.get("vat"), period: period.values(),
+      columns: Number(data.get("columns")), theme: data.get("theme"), blocks: blocks.values(),
+    };
+  }
+  const editor = form("Сохранить отчёт", [
+    field("Название", input("name", draft?.name || "Ежедневная сводка", {required: "", maxlength: 200})),
+    field("Источник и организация", account),
+    field("ID цели AUTO", input("goal", draft?.goal || "", {type: "number", min: 1}),
+      "Для конверсий реального аккаунта выберите одну цель."),
+    field("НДС", select("vat", [["excluded", "Без НДС"], ["included", "С НДС"]], draft?.vat)),
+    node("fieldset", {class: "form"}, node("legend", {}, "Основной период выпуска"), period.fields),
+    field("Колонки показателей", select("columns", [[1, "Одна"], [2, "Две"]], draft?.columns || 2)),
+    field("Тема", select("theme", [["light", "Светлая"], ["soft", "Голубая"]], draft?.theme)),
+    blocks.element,
+  ], async () => {
+    const saved = await request("/reporting/reports" + (draft ? "/" + draft.id : ""),
+      draft ? "PUT" : "POST", values());
+    openedReport = saved.id;
+    await render();
+    notify("Отчёт сохранён.");
+  });
+  const showPreview = button("Предпросмотр макета", async () => {
+    const png = await request("/reporting/preview", "POST", values(), "blob");
+    if (!editor.isConnected) return;
+    clearReportPreview();
+    reportPreviewUrl = URL.createObjectURL(png);
+    preview.src = download.href = reportPreviewUrl;
+    download.hidden = false;
+  });
+  return panel("Сохранённые отчёты", field("Открыть отчёт", chosen), editor, showPreview, preview, download);
+}
+
+const weekdayNames = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+const deliveryStates = {
+  sent: "API подтвердил отправку", failed: "Ошибка", uncertain: "Результат неизвестен",
+  sending: "Отправляется или прервано",
+};
+
+const deliveryMessages = {
+  telegram_token_required: "Настройте токен бота в окружении сервера.",
+  telegram_connect: "Связь с Telegram не установлена.",
+  telegram_rejected: "Telegram отклонил запрос. Проверьте токен, чат и права бота.",
+  telegram_result_unknown: "Проверьте получение в чате.",
+  report_render_failed: "Проверьте предпросмотр этого отчёта.",
+};
+
+function reportingTimers(data) {
+  const {reports, timers, runs} = data.reporting;
+  const draft = timers.find(row => row.id === openedTimer);
+  const chosen = select("timer", [["", "Новый таймер"], ...timers.map(row => [row.id, row.name])],
+    draft?.id || "");
+  chosen.addEventListener("change", () => {
+    openedTimer = Number(chosen.value) || null;
+    render();
+  });
+  const model = form("Сохранить таймер", [
+    field("Название таймера", input("name", draft?.name || "", {required: "", maxlength: 200})),
+    field("Сохранённый отчёт", select("report_id", reports.map(row => [row.id, row.name]), draft?.report_id)),
+    field("Время", input("at", draft?.at?.slice(0, 5) || "", {type: "time", required: ""})),
+    field("Часовой пояс расписания", input("timezone", draft?.timezone || "Europe/Moscow", {required: ""}),
+      "Даты статистики рассчитываются по Москве."),
+    node("fieldset", {class: "checklist"}, node("legend", {}, "Дни недели"),
+      weekdayNames.map((day, index) => node("label", {}, input("weekday", index, {
+        type: "checkbox", checked: !draft || draft.weekdays.includes(index) ? "" : null,
+      }), day))),
+    field("ID согласованного Telegram-чата", input("recipient", draft?.recipient || "",
+      {required: "", inputmode: "numeric", maxlength: 20})),
+    node("label", {}, input("enabled", "yes", {type: "checkbox", checked: draft?.enabled ? "" : null}),
+      "Включить отправку по расписанию в указанный чат"),
+  ], async values => {
+    const saved = await request("/reporting/timers" + (draft ? "/" + draft.id : ""), draft ? "PUT" : "POST", {
+      name: values.get("name"), report_id: Number(values.get("report_id")), at: values.get("at"),
+      timezone: values.get("timezone"), weekdays: values.getAll("weekday").map(Number),
+      recipient: String(values.get("recipient")).trim(), enabled: values.has("enabled"),
+    });
+    openedTimer = saved.id;
+    await render();
+    notify("Таймер сохранён.");
+  });
+  const send = draft ? button("Отправить сейчас", async () => {
+    if (!window.confirm("Отправить сохранённый отчёт в Telegram-чат " + draft.recipient + "?")) return;
+    await request("/reporting/timers/" + draft.id + "/send", "POST");
+    await render();
+  }) : null;
+  const timer = panel("Таймеры Telegram", button("Добавить таймер", async () => {
+    openedTimer = null;
+    await render();
+  }), field("Открыть таймер", chosen), reports.length ? model : node("p", {}, "Сначала сохраните отчёт."),
+  send, node("p", {}, "Планирование работает, пока запущен локальный сервер Direct Module."));
+  const journal = panel("Выпуски", button("Обновить журнал", () => render()),
+    table(["Отчёт", "Период", "Запуск", "Результат", ""], runs.map(row => [
+      labelFor(reports, row.report_id), row.start === row.end ? row.start : row.start + " — " + row.end,
+      displayDate(row.scheduled_at),
+      deliveryStates[row.state] + (row.diagnostic
+        ? " · " + (deliveryMessages[row.diagnostic] || row.diagnostic) : ""),
+      row.state === "failed" ? button("Повторить выпуск", async () => {
+        if (!window.confirm("Повторить отправку в чат, записанный при первоначальном запуске?")) return;
+        await request("/reporting/runs/" + row.id + "/retry", "POST");
+        await render();
+      }) : "",
+    ]), "Выпусков пока нет."));
+  return [timer, journal];
+}
+
+function reports(data) {
+  const source = select("source", [["demo", "Демонстрационные данные"], ["account", "Мой аккаунт"]]);
+  const organization = select("organization", data.organizations.map(row => [row.id, row.name]));
+  const account = select("account", []);
+  const organizationField = field("Организация", organization);
+  const accountField = field("Аккаунт", account);
+  const selectedMetrics = [
+    ["impressions", "Показы"], ["clicks", "Клики"], ["cost", "Расход"],
+  ];
+  const output = panel("Предпросмотр PNG");
+  output.hidden = true;
+  const image = node("img", {class: "report-preview-image", alt: "Предпросмотр отчёта"});
+  const download = node("a", {download: "report.png"}, "Скачать PNG");
+  output.append(image, download);
+  let settingsVersion = 0;
+  function updateSource() {
+    const demo = source.value === "demo";
+    organizationField.hidden = accountField.hidden = demo;
+    account.replaceChildren(...data.accounts.filter(
+      row => String(row.organization_id) === organization.value,
+    ).map(row => node("option", {value: row.id}, row.login + " · "
+      + labelFor(data.connections, row.connection_id))));
+  }
+  source.addEventListener("change", updateSource);
+  organization.addEventListener("change", updateSource);
+  updateSource();
+  const editor = form("Сформировать PNG", [
+    field("Источник данных", source), organizationField, accountField,
+    field("Период", select("kind", [
+      ["daily", "Вчера"], ["weekly", "Прошлая неделя (пн–вс)"],
+    ]), "Периоды считаются по Москве."),
+    field("НДС", select("vat", [["excluded", "Без НДС"], ["included", "С НДС"]])),
+    node("fieldset", {class: "checklist"}, node("legend", {}, "Показатели"),
+      selectedMetrics.map(([key, label]) => node("label", {},
+        input("metric", key, {type: "checkbox", checked: ""}), label))),
+    field("Ширина изображения", select("width", [["480", "960 px"], ["640", "1280 px"]]),
+      "Высота подбирается по числу строк."),
+  ], async values => {
+    const demo = values.get("source") === "demo";
+    const metrics = values.getAll("metric");
+    const accountId = Number(values.get("account"));
+    if (!demo && !accountId) throw new Error("Выберите организацию с привязанным аккаунтом.");
+    if (!metrics.length) throw new Error("Выберите хотя бы один показатель.");
+    const version = settingsVersion;
+    const png = await request("/reports/preview", "POST", {
+      account_id: demo ? null : accountId, kind: values.get("kind"), vat: values.get("vat"),
+      metrics, width: Number(values.get("width")),
+    }, "blob");
+    if (!editor.isConnected || version !== settingsVersion) return;
+    clearReportPreview();
+    reportPreviewUrl = URL.createObjectURL(png);
+    image.src = download.href = reportPreviewUrl;
+    output.hidden = false;
+  });
+  editor.addEventListener("change", () => {
+    settingsVersion += 1;
+    output.hidden = true;
+    clearReportPreview();
+  });
+  const quick = node("details", {}, node("summary", {}, "Быстрый предпросмотр"), editor, output);
+  return page("Отчёты", savedReportPanel(data), ...reportingTimers(data), panel(null, quick));
+}
+
 const views = {
   overview: ["/dashboard", overview],
   organizations: ["/catalog", organizations],
   people: ["/catalog", people],
   accounts: ["/catalog", accounts],
+  reports: ["/catalog", reports],
   connections: ["/catalog", connections],
   permissions: ["/catalog", permissions],
   log: ["/log", log],
@@ -661,7 +926,11 @@ async function render() {
   view.setAttribute("aria-busy", "true");
   view.inert = true;
   try {
-    const data = url ? await request(url) : undefined;
+    const data = key === "reports"
+      ? await Promise.all([request(url), request("/reporting")]).then(([catalog, reporting]) => ({
+        ...catalog, reporting,
+      }))
+      : url ? await request(url) : undefined;
     if (revision === navigation) view.replaceChildren(...draw(data));
   } catch (error) {
     if (revision === navigation) notify(error.message, true);
@@ -674,6 +943,7 @@ async function render() {
 }
 
 window.addEventListener("hashchange", () => {
+  clearReportPreview();
   view.replaceChildren();
   notify("");
   render();

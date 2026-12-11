@@ -1,0 +1,177 @@
+"""Saved report layouts and the common PNG rendering path."""
+
+import os
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+from html import escape
+from typing import Annotated, Literal
+
+import httpx
+from pydantic import Field, PositiveInt, model_validator
+
+from .config import Settings
+from .errors import ModuleError
+from .report_preview import (
+    METRICS,
+    MOSCOW,
+    Report,
+    build_html,
+    demo_report,
+    load_report,
+    render_png,
+    report_period,
+    report_value,
+)
+from .schemas import Input, Name, Vat
+from .yandex_v5 import report_days
+
+Metric = Literal["impressions", "clicks", "cost", "conversions"]
+LABELS = {**METRICS, "conversions": "Конверсии"}
+
+
+class Period(Input):
+    kind: Literal["daily", "previous_day", "weekly", "last_days", "fixed"] = "daily"
+    days: int = Field(default=7, ge=1, le=31)
+    start: date | None = None
+    end: date | None = None
+
+    @model_validator(mode="after")
+    def check_range(self):
+        if self.kind == "fixed" and (
+            self.start is None or self.end is None or not 0 <= (self.end - self.start).days < 31
+        ):
+            raise ValueError("Укажите фиксированный период до 31 дня.")
+        return self
+
+    def resolve(self, as_of: datetime) -> tuple[date, date]:
+        today = as_of.astimezone(MOSCOW).date()
+        if self.kind == "fixed":
+            if self.end >= today:
+                raise ModuleError("period_not_completed", "Выберите завершённый период по Москве.")
+            return self.start, self.end
+        if self.kind == "previous_day":
+            return report_period(today - timedelta(days=1), "daily")
+        if self.kind == "last_days":
+            return today - timedelta(days=self.days), today - timedelta(days=1)
+        return report_period(today, self.kind)
+
+
+class TextBlock(Input):
+    type: Literal["heading", "text"]
+    text: str = Field(min_length=1, max_length=400)
+
+
+class MetricBlock(Input):
+    type: Literal["metric"]
+    metric: Metric
+    period: Period = Field(default_factory=Period)
+    comparison: Literal["none", "day", "week"] = "none"
+
+
+Block = Annotated[TextBlock | MetricBlock, Field(discriminator="type")]
+
+
+class ReportLayout(Input):
+    version: Literal[1] = 1
+    name: Name
+    account_id: PositiveInt | None = None
+    goal: PositiveInt | None = None
+    vat: Vat = "excluded"
+    period: Period = Field(default_factory=Period)
+    columns: Literal[1, 2] = 2
+    theme: Literal["light", "soft"] = "light"
+    blocks: list[Block] = Field(min_length=1, max_length=16)
+
+    @model_validator(mode="after")
+    def check_goal(self):
+        if self.account_id and not self.goal and any(
+            isinstance(block, MetricBlock) and block.metric == "conversions" for block in self.blocks
+        ):
+            raise ValueError("Укажите одну цель для блока конверсий с атрибуцией AUTO.")
+        return self
+
+
+def metric_total(report: Report, metric: Metric, goal: int | None):
+    by_day = {row.day: row for row in report.rows}
+    values = []
+    for day in report_days(report.start, report.end):
+        row = by_day.get(day)
+        if row is None:
+            return None
+        if metric == "conversions":
+            value = row.conversions.get("demo" if report.demo else f"Conversions_{goal}_AUTO")
+        else:
+            value = getattr(row, metric)
+        if value is None:
+            return None
+        values.append(value)
+    return sum(values)
+
+
+def layout_html(
+    layout: ReportLayout, scheduled_at: datetime, settings: Settings,
+    *, transport: httpx.BaseTransport | None = None,
+) -> str:
+    reports = {}
+
+    def fetch(period):
+        if period not in reports:
+            if layout.account_id:
+                reports[period] = load_report(
+                    settings, layout.account_id, "daily", layout.vat, period=period,
+                    goal=layout.goal, transport=transport,
+                )
+            else:
+                start, end = period
+                demo = demo_report("daily", datetime.now(MOSCOW))
+                rows = [
+                    replace(demo.rows[0], day=day, conversions={"demo": 3})
+                    for day in report_days(start, end)
+                ]
+                reports[period] = replace(demo, start=start, end=end, rows=rows, vat=layout.vat)
+        return reports[period]
+
+    primary = fetch(layout.period.resolve(scheduled_at))
+    html = []
+    missing = False
+    for block in layout.blocks:
+        if isinstance(block, TextBlock):
+            tag = "h2" if block.type == "heading" else "p"
+            html.append(f'<div class="report-block"><{tag}>{escape(block.text)}</{tag}></div>')
+            continue
+        period = block.period.resolve(scheduled_at)
+        report = fetch(period)
+        if report.currency != primary.currency:
+            raise ModuleError("report_currency_changed", "Валюта отчёта изменилась во время загрузки.")
+        value = metric_total(report, block.metric, layout.goal)
+        missing |= value is None
+        start, end = period
+        label = f"{start:%d.%m.%Y}" if start == end else f"{start:%d.%m.%Y} — {end:%d.%m.%Y}"
+        delta = ""
+        if block.comparison != "none":
+            offset = timedelta(days=1 if block.comparison == "day" else 7)
+            reference = fetch((start - offset, end - offset))
+            previous = metric_total(reference, block.metric, layout.goal)
+            if value is not None and previous is not None and reference.currency == report.currency:
+                difference = value - previous
+                percent = f"{difference / previous:+.1%}" if previous else "—"
+                delta = (f"<small>Сравнение с {start - offset:%d.%m}: "
+                         f"{report_value(difference)} · {percent}</small>")
+            else:
+                delta = "<small>Сравнение: —</small>"
+                missing = True
+        html.append(
+            f'<div class="metric">{LABELS[block.metric]}<small>{label}</small>'
+            f'<strong>{report_value(value)}</strong>{delta}</div>'
+        )
+    return build_html(
+        primary, title=layout.name, content='<div class="metrics">' + "".join(html) + "</div>",
+        columns_count=layout.columns, theme=layout.theme, missing_values=missing,
+    )
+
+
+def layout_png(layout, scheduled_at, settings, *, transport=None):
+    return render_png(
+        layout_html(layout, scheduled_at, settings, transport=transport),
+        os.getenv("DIRECT_MODULE_CHROMIUM_PATH"),
+    )
