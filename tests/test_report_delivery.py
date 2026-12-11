@@ -110,6 +110,7 @@ def test_local_editor_saves_timer_and_previews_through_same_renderer(tmp_path, m
     app = create_app(Settings(database=tmp_path / "test.sqlite3"), report_sender=fake_send)
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 40000),
                     headers={"X-Direct-Module": "local-admin"}) as client:
+        assert "img-src 'self' blob:" in client.get("/").headers["Content-Security-Policy"]
         prefix = "/api/v1/admin/reporting"
         report = client.post(prefix + "/reports", json=LAYOUT)
         assert report.status_code == 200

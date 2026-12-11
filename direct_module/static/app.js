@@ -773,6 +773,14 @@ const deliveryStates = {
   sending: "Отправляется или прервано",
 };
 
+const deliveryMessages = {
+  telegram_token_required: "Настройте токен бота в окружении сервера.",
+  telegram_connect: "Связь с Telegram не установлена.",
+  telegram_rejected: "Telegram отклонил запрос. Проверьте токен, чат и права бота.",
+  telegram_result_unknown: "Проверьте получение в чате.",
+  report_render_failed: "Проверьте предпросмотр этого отчёта.",
+};
+
 function reportingTimers(data) {
   const {reports, timers, runs} = data.reporting;
   const draft = timers.find(row => row.id === openedTimer);
@@ -820,7 +828,8 @@ function reportingTimers(data) {
     table(["Отчёт", "Период", "Запуск", "Результат", ""], runs.map(row => [
       labelFor(reports, row.report_id), row.start === row.end ? row.start : row.start + " — " + row.end,
       displayDate(row.scheduled_at),
-      deliveryStates[row.state] + (row.diagnostic ? " (" + row.diagnostic + ")" : ""),
+      deliveryStates[row.state] + (row.diagnostic
+        ? " · " + (deliveryMessages[row.diagnostic] || row.diagnostic) : ""),
       row.state === "failed" ? button("Повторить выпуск", async () => {
         if (!window.confirm("Повторить отправку в чат, записанный при первоначальном запуске?")) return;
         await request("/reporting/runs/" + row.id + "/retry", "POST");
