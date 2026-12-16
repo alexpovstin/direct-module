@@ -19,3 +19,5 @@ data/
 *.xlsx
 dist/
 *.egg-info/
+
+/.report-previews/

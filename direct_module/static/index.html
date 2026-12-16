@@ -15,6 +15,7 @@
       <a href="#organizations">Организации</a>
       <a href="#people">Люди</a>
       <a href="#accounts">Рекламные аккаунты</a>
+      <a href="#reports">Отчёты</a>
       <a href="#connections">Подключения</a>
       <a href="#permissions">Разрешения</a>
       <a href="#log">Журнал операций</a>
@@ -22,7 +23,10 @@
     </nav>
   </header>
   <main class="shell">
-    <p id="notice" role="status" aria-live="polite" hidden></p>
+    <aside id="notice" class="notice" hidden>
+      <span id="notice-message" role="status" aria-live="polite"></span>
+      <button id="notice-close" type="button" aria-label="Закрыть уведомление">×</button>
+    </aside>
     <div id="view" aria-busy="true"></div>
   </main>
 </body>

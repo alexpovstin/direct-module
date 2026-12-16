@@ -1,16 +1,21 @@
+import asyncio
 import hmac
+import logging
+import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -40,6 +45,9 @@ from .models import (
     Organization,
     Permission,
 )
+from .report_delivery import Delivery, ReportStore, Timer
+from .report_layout import ReportLayout, layout_png
+from .report_preview import MOSCOW, build_html, demo_report, load_report, render_png
 from .schemas import (
     AccountInput,
     AccountSettings,
@@ -50,6 +58,7 @@ from .schemas import (
     OrganizationInput,
     PermissionBatch,
     PermissionInput,
+    ReportPreviewInput,
     TextInput,
     TokenInput,
 )
@@ -80,10 +89,30 @@ def create_app(
     transport: httpx.BaseTransport | None = None,
     secrets: SecretStore | None = None,
     interpreter: Interpreter | None = None,
+    report_sender=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     engine = open_engine(settings.database)
     secrets = secrets or EncryptedSecrets(settings.master_key)
+
+    store = ReportStore(settings.database.with_suffix(".reports.sqlite3"))
+
+    def render_layout(layout, scheduled_at):
+        return layout_png(layout, scheduled_at, settings, transport=transport)
+
+    delivery = Delivery(store, render_layout, **({"send": report_sender} if report_sender else {}))
+    logger = logging.getLogger(__name__)
+
+    async def schedule_reports(stop):
+        while not stop.is_set():
+            try:
+                await asyncio.to_thread(delivery.tick, datetime.now(UTC))
+            except Exception:
+                logger.warning("Проверка таймеров отчётов завершилась ошибкой.")
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=30)
+            except TimeoutError:
+                pass
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -102,7 +131,13 @@ def create_app(
                     DirectLive4(yandex),
                     interpreter or DeterministicInterpreter(),
                 )
-                yield
+                stop = asyncio.Event()
+                scheduler = asyncio.create_task(schedule_reports(stop))
+                try:
+                    yield
+                finally:
+                    stop.set()
+                    await scheduler
         finally:
             engine.dispose()
 
@@ -122,8 +157,8 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; object-src 'none'; base-uri 'none'; "
-            "frame-ancestors 'none'; form-action 'self'"
+            "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; "
+            "frame-ancestors 'none'; form-action 'self'; img-src 'self' blob:"
         )
         return response
 
@@ -195,6 +230,60 @@ def create_app(
     @admin.post("/commands/text")
     def local_text_command(data: TextInput, executor: Executor = Depends(get_executor)):
         return executor.text(data.text, "local")
+
+    @admin.post("/reports/preview")
+    def report_preview(data: ReportPreviewInput):
+        try:
+            if data.account_id is None:
+                report = replace(demo_report(data.kind, datetime.now(MOSCOW)), vat=data.vat)
+            else:
+                report = load_report(
+                    settings, data.account_id, data.kind, data.vat, transport=transport,
+                )
+            png = render_png(
+                build_html(report, data.metrics), os.getenv("DIRECT_MODULE_CHROMIUM_PATH"),
+                width=data.width,
+            )
+        except (OSError, SQLAlchemyError):
+            raise ModuleError("report_database", "Не удалось открыть локальную базу.", 503) from None
+        except RuntimeError as error:
+            raise ModuleError("report_preview_unavailable", str(error), 503) from None
+        return Response(png, media_type="image/png")
+
+    @admin.get("/reporting")
+    def reporting():
+        return store.list()
+
+    @admin.post("/reporting/reports")
+    def create_saved_report(data: ReportLayout):
+        return store.save_report(data, None)
+
+    @admin.put("/reporting/reports/{identifier}")
+    def update_saved_report(identifier: int, data: ReportLayout):
+        return store.save_report(data, identifier)
+
+    @admin.post("/reporting/preview")
+    def preview_layout(data: ReportLayout):
+        try:
+            return Response(render_layout(data, datetime.now(UTC)), media_type="image/png")
+        except RuntimeError as error:
+            raise ModuleError("report_preview_unavailable", str(error), 503) from None
+
+    @admin.post("/reporting/timers")
+    def create_timer(data: Timer):
+        return store.save_timer(data, None, datetime.now(UTC))
+
+    @admin.put("/reporting/timers/{identifier}")
+    def update_timer(identifier: int, data: Timer):
+        return store.save_timer(data, identifier, datetime.now(UTC))
+
+    @admin.post("/reporting/timers/{identifier}/send")
+    def send_report(identifier: int):
+        return delivery.run(identifier, store.timer(identifier), datetime.now(UTC))
+
+    @admin.post("/reporting/runs/{identifier}/retry")
+    def retry_report(identifier: int):
+        return delivery.retry(identifier)
 
     @admin.get("/catalog")
     def catalog(session: Session = Depends(session_scope)):

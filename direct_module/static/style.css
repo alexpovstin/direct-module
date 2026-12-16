@@ -11,7 +11,14 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 .shell { width: min(1376px, calc(100% - 3rem)); margin-inline: auto; }
-header.masthead { padding: 1.35rem 0 0; border-bottom: 1px solid var(--line); }
+header.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: .8rem 0 0;
+  background: #f1f4f9;
+  border-bottom: 1px solid var(--line);
+}
 .brand { font-weight: 750; font-size: 1.35rem; color: #132541; text-decoration: none; }
 nav { display: flex; flex-wrap: wrap; gap: .3rem .65rem; margin-top: .9rem; }
 nav a {
@@ -86,18 +93,46 @@ summary { cursor: pointer; color: var(--blue); }
 .badge.partial { background: #fff2d5; color: #724510; }
 .badge.error, .notice.error { background: #fae9e9; color: #7b2828; }
 .notice {
+  position: fixed;
+  z-index: 5;
+  inset: .65rem 1rem auto auto;
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  max-width: min(calc(100% - 2rem), 32rem);
   margin: 0 0 1rem;
   padding: .65rem .85rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   border-radius: .38rem;
   background: #e6f5ec;
   color: #205b3a;
+  box-shadow: 0 .25rem 1rem #14243926;
 }
+.notice[hidden], .report-preview-image[hidden] { display: none; }
+.notice button, .card-header button { padding: .1rem .5rem; }
+.card-header { margin-bottom: .9rem; }
+.card-header h2 { margin: 0; }
+.sort-heading {
+  padding: .18rem 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+th[aria-sort="ascending"] .sort-heading::after { content: " ↑"; }
+th[aria-sort="descending"] .sort-heading::after { content: " ↓"; }
+.report-status { min-height: 1.4em; }
+.report-status.error { color: #7b2828; }
 .diagnostics { font-size: .84rem; color: #7b3630; }
 ul.diagnostics { margin: .35rem 0; padding-inline-start: 1rem; min-width: 12rem; }
 pre { overflow: auto; padding: .85rem; background: #142439; color: #f1f5fb; border-radius: .4rem; }
+.report-preview-image { display: block; max-width: min(100%, 40rem); height: auto; margin-bottom: 1rem; }
 @media (max-width: 600px) {
   .shell { width: calc(100% - 1.5rem); }
   .panel { padding: .8rem; }
-  nav { gap: .1rem; }
-  nav a { padding-inline: .42rem; }
+  nav { gap: .1rem; flex-wrap: nowrap; overflow-x: auto; }
+  nav a { padding-inline: .42rem; white-space: nowrap; }
 }
+
+.saved-blocks { gap: .75rem; }
+.saved-block { border: 1px solid #d6e0ea; border-radius: 6px; min-width: 0; padding: .8rem; }
