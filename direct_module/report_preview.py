@@ -41,6 +41,7 @@ class Report:
     generated_at: datetime
     rows: list[DailyStatistics]
     demo: bool = False
+    account_login: str | None = None
 
 
 def report_period(today: date, kind: str) -> tuple[date, date]:
@@ -94,6 +95,8 @@ def build_html(
     return template.substitute(
         title=escape(title or TITLES[report.kind]),
         organization=escape(report.organization),
+        account=(f'<p class="account">Аккаунт · {escape(report.account_login)}</p>'
+                 if report.account_login else ""),
         period=period,
         currency=escape(report.currency),
         vat=VAT_LABELS[report.vat],
@@ -113,7 +116,10 @@ def demo_report(kind: str, generated_at: datetime) -> Report:
         DailyStatistics(day, 1240 + index * 183, 41 + index * 4, Decimal(760 + index * 94), {})
         for index, day in enumerate(report_days(start, end))
     ]
-    return Report(kind, "Демо-организация", start, end, "RUB", "excluded", generated_at, rows, True)
+    return Report(
+        kind, "Демо-организация", start, end, "RUB", "excluded", generated_at, rows,
+        demo=True, account_login="Демо-аккаунт",
+    )
 
 
 def load_report(
@@ -163,7 +169,10 @@ def load_report(
                     raise
                 # Preserve other metrics when the selected goal is unavailable.
                 rows.extend(direct.statistics(token, login, first, last, vat))
-    return Report(kind, name, start, end, info.currency, vat, datetime.now(MOSCOW), rows)
+    return Report(
+        kind, name, start, end, info.currency, vat, datetime.now(MOSCOW), rows,
+        account_login=account.login,
+    )
 
 
 def render_png(html: str, chromium_path: str | None, *, width: int = 480) -> bytes:

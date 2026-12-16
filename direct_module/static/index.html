@@ -23,7 +23,10 @@
     </nav>
   </header>
   <main class="shell">
-    <p id="notice" role="status" aria-live="polite" hidden></p>
+    <aside id="notice" class="notice" hidden>
+      <span id="notice-message" role="status" aria-live="polite"></span>
+      <button id="notice-close" type="button" aria-label="Закрыть уведомление">×</button>
+    </aside>
     <div id="view" aria-busy="true"></div>
   </main>
 </body>

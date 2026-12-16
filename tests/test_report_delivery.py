@@ -94,6 +94,20 @@ def test_layout_uses_order_and_only_selected_conversion_goal(monkeypatch, tmp_pa
     assert "<strong>—</strong>" in result and "<strong>100</strong>" not in result
 
 
+def test_layout_inherits_report_period_and_preserves_explicit_metric_period(tmp_path):
+    layout = ReportLayout.model_validate({
+        "name": "Прошлая неделя",
+        "period": {"kind": "weekly"},
+        "blocks": [
+            {"type": "metric", "metric": "impressions"},
+            {"type": "metric", "metric": "clicks", "period": {"kind": "daily"}},
+        ],
+    })
+    html = layout_html(layout, NOW, Settings(database=tmp_path / "unused.sqlite3"))
+    assert "Показы<small>30.11.2026 — 06.12.2026</small>" in html
+    assert "Клики<small>10.12.2026</small>" in html
+
+
 def test_local_editor_saves_timer_and_previews_through_same_renderer(tmp_path, monkeypatch):
     layouts = []
     delivered = []

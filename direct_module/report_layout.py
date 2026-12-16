@@ -64,7 +64,7 @@ class TextBlock(Input):
 class MetricBlock(Input):
     type: Literal["metric"]
     metric: Metric
-    period: Period = Field(default_factory=Period)
+    period: Period | None = None
     comparison: Literal["none", "day", "week"] = "none"
 
 
@@ -139,7 +139,7 @@ def layout_html(
             tag = "h2" if block.type == "heading" else "p"
             html.append(f'<div class="report-block"><{tag}>{escape(block.text)}</{tag}></div>')
             continue
-        period = block.period.resolve(scheduled_at)
+        period = (block.period or layout.period).resolve(scheduled_at)
         report = fetch(period)
         if report.currency != primary.currency:
             raise ModuleError("report_currency_changed", "Валюта отчёта изменилась во время загрузки.")
