@@ -1,5 +1,5 @@
 import csv
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -40,7 +40,7 @@ class DailyStatistics:
     impressions: int | None
     clicks: int | None
     cost: Decimal | None
-    conversions: dict[str, int | None]
+    conversions: Mapping[str, int | None]
 
 
 def client_info(item: dict) -> ClientInfo:

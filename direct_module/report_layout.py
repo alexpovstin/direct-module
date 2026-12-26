@@ -22,6 +22,7 @@ from .report_preview import (
     report_period,
     report_value,
 )
+from .report_snapshot import DataPlan, ReportSnapshot, Window, capture
 from .schemas import Input, Name, Vat
 from .yandex_v5 import report_days
 
@@ -108,30 +109,52 @@ def metric_total(report: Report, metric: Metric, goal: int | None):
     return sum(values)
 
 
-def layout_html(
-    layout: ReportLayout, scheduled_at: datetime, settings: Settings,
-    *, transport: httpx.BaseTransport | None = None,
-) -> str:
-    reports = {}
+def reference_window(period: Window, comparison: str) -> Window:
+    offset = timedelta(days=1 if comparison == "day" else 7)
+    return period[0] - offset, period[1] - offset
 
-    def fetch(period):
-        if period not in reports:
-            if layout.account_id:
-                reports[period] = load_report(
-                    settings, layout.account_id, "daily", layout.vat, period=period,
-                    goal=layout.goal, transport=transport,
-                )
-            else:
-                start, end = period
-                demo = demo_report("daily", datetime.now(MOSCOW))
-                rows = [
-                    replace(demo.rows[0], day=day, conversions={"demo": 3})
-                    for day in report_days(start, end)
-                ]
-                reports[period] = replace(demo, start=start, end=end, rows=rows, vat=layout.vat)
-        return reports[period]
 
-    primary = fetch(layout.period.resolve(scheduled_at))
+def data_plan(layout: ReportLayout, scheduled_at: datetime) -> DataPlan:
+    if scheduled_at.utcoffset() is None:
+        raise ModuleError("snapshot_timezone", "Для снимка требуется время с часовым поясом.")
+    primary = layout.period.resolve(scheduled_at)
+    windows = {primary}
+    for block in layout.blocks:
+        if isinstance(block, MetricBlock):
+            period = (block.period or layout.period).resolve(scheduled_at)
+            windows.add(period)
+            if block.comparison != "none":
+                windows.add(reference_window(period, block.comparison))
+    return DataPlan(
+        as_of=scheduled_at, account_id=layout.account_id, vat=layout.vat, goal=layout.goal,
+        attribution="AUTO" if layout.goal and layout.account_id else None,
+        primary=primary, windows=(primary, *sorted(windows - {primary})),
+    )
+
+
+def load_snapshot(plan: DataPlan, settings: Settings, *, transport=None) -> ReportSnapshot:
+    def fetch(period: Window) -> Report:
+        if plan.account_id:
+            return load_report(
+                settings, plan.account_id, "daily", plan.vat, period=period,
+                goal=plan.goal, transport=transport,
+            )
+        start, end = period
+        demo = demo_report("daily", plan.as_of.astimezone(MOSCOW))
+        rows = [
+            replace(demo.rows[0], day=day, conversions={"demo": 3})
+            for day in report_days(start, end)
+        ]
+        return replace(demo, start=start, end=end, rows=rows, vat=plan.vat)
+
+    return capture(plan, fetch)
+
+
+def snapshot_html(layout: ReportLayout, snapshot: ReportSnapshot) -> str:
+    scheduled_at = snapshot.plan.as_of
+    if data_plan(layout, scheduled_at) != snapshot.plan:
+        raise ModuleError("snapshot_mismatch", "Данные не соответствуют макету. Обновите снимок.", 409)
+    primary = snapshot.report(snapshot.plan.primary)
     html = []
     missing = False
     for block in layout.blocks:
@@ -140,22 +163,19 @@ def layout_html(
             html.append(f'<div class="report-block"><{tag}>{escape(block.text)}</{tag}></div>')
             continue
         period = (block.period or layout.period).resolve(scheduled_at)
-        report = fetch(period)
-        if report.currency != primary.currency:
-            raise ModuleError("report_currency_changed", "Валюта отчёта изменилась во время загрузки.")
+        report = snapshot.report(period)
         value = metric_total(report, block.metric, layout.goal)
         missing |= value is None
         start, end = period
         label = f"{start:%d.%m.%Y}" if start == end else f"{start:%d.%m.%Y} — {end:%d.%m.%Y}"
         delta = ""
         if block.comparison != "none":
-            offset = timedelta(days=1 if block.comparison == "day" else 7)
-            reference = fetch((start - offset, end - offset))
+            reference = snapshot.report(reference_window(period, block.comparison))
             previous = metric_total(reference, block.metric, layout.goal)
             if value is not None and previous is not None and reference.currency == report.currency:
                 difference = value - previous
                 percent = f"{difference / previous:+.1%}" if previous else "—"
-                delta = (f"<small>Сравнение с {start - offset:%d.%m}: "
+                delta = (f"<small>Сравнение с {reference.start:%d.%m}: "
                          f"{report_value(difference)} · {percent}</small>")
             else:
                 delta = "<small>Сравнение: —</small>"
@@ -170,8 +190,18 @@ def layout_html(
     )
 
 
+def snapshot_png(layout: ReportLayout, snapshot: ReportSnapshot) -> bytes:
+    return render_png(snapshot_html(layout, snapshot), os.getenv("DIRECT_MODULE_CHROMIUM_PATH"))
+
+
+def layout_html(
+    layout: ReportLayout, scheduled_at: datetime, settings: Settings,
+    *, transport: httpx.BaseTransport | None = None,
+) -> str:
+    snapshot = load_snapshot(data_plan(layout, scheduled_at), settings, transport=transport)
+    return snapshot_html(layout, snapshot)
+
+
 def layout_png(layout, scheduled_at, settings, *, transport=None):
-    return render_png(
-        layout_html(layout, scheduled_at, settings, transport=transport),
-        os.getenv("DIRECT_MODULE_CHROMIUM_PATH"),
-    )
+    snapshot = load_snapshot(data_plan(layout, scheduled_at), settings, transport=transport)
+    return snapshot_png(layout, snapshot)

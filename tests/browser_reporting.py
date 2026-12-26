@@ -239,3 +239,47 @@ def test_mobile_account_path(local_panel, width):
     visible(grant)
     expect(action("Создать отчёт")).to_have_count(0)
     assert not accepted
+
+
+def test_frozen_snapshot_png_is_independent_of_source(tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from direct_module.report_layout import (
+        ReportLayout,
+        data_plan,
+        load_snapshot,
+        snapshot_html,
+        snapshot_png,
+    )
+    from direct_module.report_preview import Report
+    from direct_module.yandex_v5 import DailyStatistics
+
+    now = datetime(2026, 12, 10, 21, 1, tzinfo=UTC)
+    calls = []
+    conversions = {"Conversions_7_AUTO": 42}
+
+    def read(settings, account_id, kind, vat, *, period, goal, transport):
+        calls.append(period)
+        return Report(kind, "Учебная организация", *period, "RUB", vat, now,
+                      [DailyStatistics(period[0], 30, 10, Decimal(8), conversions)],
+                      account_login="demo", organization_id=1)
+
+    monkeypatch.setattr("direct_module.report_layout.load_report", read)
+    layout = ReportLayout.model_validate({
+        "name": "Учебный отчёт", "account_id": 1, "goal": 7,
+        "blocks": [{"type": "metric", "metric": "conversions"}],
+    })
+    settings = Settings(database=tmp_path / "unused.sqlite3")
+    plan = data_plan(layout, now)
+    frozen = load_snapshot(plan, settings)
+    preview = snapshot_png(layout, frozen)
+    conversions["Conversions_7_AUTO"] = 123
+    assert "<strong>42</strong>" in snapshot_html(layout, frozen)
+    assert "10.12.2026" in snapshot_html(layout, frozen)
+    assert preview.startswith(b"\x89PNG") and snapshot_png(layout, frozen) == preview
+    assert calls == [plan.primary]
+    updated = load_snapshot(plan, settings)
+    assert "<strong>123</strong>" in snapshot_html(layout, updated)
+    assert updated.id != frozen.id and snapshot_png(layout, updated) != preview
+    assert calls == [plan.primary, plan.primary]

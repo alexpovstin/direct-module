@@ -1,6 +1,7 @@
 """Generate a local PNG preview for one organization's advertising account."""
 
 import argparse
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -39,9 +40,10 @@ class Report:
     currency: str
     vat: str
     generated_at: datetime
-    rows: list[DailyStatistics]
+    rows: Sequence[DailyStatistics]
     demo: bool = False
     account_login: str | None = None
+    organization_id: int | None = None
 
 
 def report_period(today: date, kind: str) -> tuple[date, date]:
@@ -171,7 +173,7 @@ def load_report(
                 rows.extend(direct.statistics(token, login, first, last, vat))
     return Report(
         kind, name, start, end, info.currency, vat, datetime.now(MOSCOW), rows,
-        account_login=account.login,
+        account_login=account.login, organization_id=account.organization_id,
     )
 
 
