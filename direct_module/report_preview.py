@@ -177,7 +177,10 @@ def load_report(
     )
 
 
-def render_png(html: str, chromium_path: str | None, *, width: int = 480) -> bytes:
+def render_png(
+    html: str, chromium_path: str | None, *, width: int = 480,
+    assets: dict[str, tuple[str, bytes]] | None = None, ready: str | None = None,
+) -> bytes:
     try:
         from playwright.sync_api import Error as BrowserError
         from playwright.sync_api import sync_playwright
@@ -191,8 +194,19 @@ def render_png(html: str, chromium_path: str | None, *, width: int = 480) -> byt
             browser = playwright.chromium.launch(executable_path=chromium_path)
             try:
                 page = browser.new_page(viewport={"width": width, "height": 320}, device_scale_factor=2)
-                page.route("**/*", lambda route: route.abort())
+                def local_assets(route):
+                    entry = (assets or {}).get(route.request.url)
+                    if entry:
+                        mime, body = entry
+                        route.fulfill(content_type=mime, body=body)
+                    else:
+                        route.abort()
+
+                page.route("**/*", local_assets)
                 page.set_content(html, wait_until="load")
+                if ready:
+                    page.locator(ready).wait_for(timeout=5000)
+                    page.evaluate("document.fonts.ready")
                 return page.locator("main").screenshot(type="png", animations="disabled")
             finally:
                 browser.close()

@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
@@ -31,6 +31,7 @@ from .catalog import (
     update_account,
 )
 from .config import Settings
+from .dashboard import DashboardExport, Revision, dashboard_page, demo_payload, export_dashboard
 from .db import open_engine, transaction
 from .errors import ModuleError
 from .executor import Executor
@@ -167,6 +168,8 @@ def create_app(
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; "
             "frame-ancestors 'none'; form-action 'self'; img-src 'self' blob:"
+            + (f"; style-src 'self' 'nonce-{request.state.dashboard_nonce}'"
+               if hasattr(request.state, "dashboard_nonce") else "")
         )
         return response
 
@@ -218,6 +221,23 @@ def create_app(
     @app.get("/", include_in_schema=False)
     def home():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/dashboard", include_in_schema=False)
+    def dashboard_v2(request: Request):
+        html, request.state.dashboard_nonce = dashboard_page()
+        return HTMLResponse(html)
+
+    @admin.get("/dashboard/snapshot/{revision}")
+    def dashboard_snapshot(revision: Revision):
+        return demo_payload(revision)
+
+    @admin.post("/dashboard/png")
+    def dashboard_png(data: DashboardExport):
+        try:
+            png = export_dashboard(data, os.getenv("DIRECT_MODULE_CHROMIUM_PATH"))
+        except RuntimeError as error:
+            raise ModuleError("report_preview_unavailable", str(error), 503) from None
+        return Response(png, media_type="image/png")
 
     @app.get("/health")
     def health():
