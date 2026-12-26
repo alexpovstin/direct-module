@@ -109,7 +109,7 @@ ReportStore → отдельная .reports.sqlite3: reports, timers, report_run
 - [#8 профиль](https://github.com/alexpovstin/direct-module/blob/0c546ebd38529261c4d0a63738bf34f0e582b910/direct_module/models.py#L112-L150) общий по client_id. Дневной ключ — client_id, валюта, НДС, день. Для конверсии добавляются цель и атрибуция. Повторное подключение того же рекламодателя [явно проверяется](https://github.com/alexpovstin/direct-module/blob/0c546ebd38529261c4d0a63738bf34f0e582b910/tests/test_history.py#L343-L370). Это экономит импорт, но доступ к срезу нужно проверять для каждого субъекта. При подключении других систем добавить пространство идентификаторов источника. Не суммировать трафик при соединении с несколькими целями.
 - В Direct стоимость из микросумм переводится в Decimal, в истории обратно в целые micros. Хранить единицу измерения, валюту, режим НДС и часовой пояс. Валюта баланса не разрешает автоматически объединить его с расходами. [spending](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/direct_module/yandex_v5.py#L147-L160) заполняет пропуски нулями, [metric_total](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/direct_module/report_layout.py#L92-L108) возвращает неизвестно. Установить явный контракт для каждой метрики: ноль, нет строки, нет значения, отказ, устарело.
 - [Границы #4](https://github.com/alexpovstin/direct-module/issues/4#issuecomment-7560862788) — 30 завершённых дней, далее семь плюс пробелы. [Покрытие](https://github.com/alexpovstin/direct-module/blob/0c546ebd38529261c4d0a63738bf34f0e582b910/direct_module/history.py#L46-L75) отличает полученную строку с пустой конверсией от отсутствующей строки. [Запись](https://github.com/alexpovstin/direct-module/blob/0c546ebd38529261c4d0a63738bf34f0e582b910/direct_module/history.py#L258-L317) сначала получает все окна, затем BEGIN IMMEDIATE, повторная проверка прав, версии и привязки. При неполной смене среза старый профиль остаётся, при первом импорте возможен активный неполный профиль. Не считать active признаком полноты. Политика коррекций старше семи дней остаётся открытой.
-- [Даты](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/direct_module/report_layout.py#L24-L55) считаются на момент выпуска в Москве, пояс таймера определяет момент запуска. Сдвиг ± по смыслу сравнения в коде только назад на 1 или 7 дней, окно может пересекаться. [Процент](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/direct_module/report_layout.py#L142-L173) при нулевой базе не определён. Семантика месяца не согласована. Для нескольких окон планировать объединение запросов до разбиения по семь дней. Сейчас кэш внутри HTML только по точному диапазону, основной период читается даже для текстового макета.
+- [Даты](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/direct_module/report_layout.py#L24-L55) считаются на момент выпуска в Москве, пояс таймера определяет момент запуска. В коде сравнение сдвигает окно только назад на 1 или 7 дней, окно может пересекаться. [Процент](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/direct_module/report_layout.py#L142-L173) при нулевой базе не определён. Семантика месяца не согласована. Для нескольких окон планировать объединение запросов до разбиения по семь дней. Сейчас кэш внутри HTML только по точному диапазону, основной период читается даже для текстового макета.
 
 ## Пять веток и границы интеграции
 
@@ -117,11 +117,11 @@ ReportStore → отдельная .reports.sqlite3: reports, timers, report_run
 
 |Разница и состояние|Actions|Последняя сверка PR|Что сохранить|
 |---|---|---|---|
-|[#2 +1385 / −56](https://github.com/alexpovstin/direct-module/pull/2/files) open|[оба ОС](https://github.com/alexpovstin/direct-module/actions/runs/48357064681)|[комментарий](https://github.com/alexpovstin/direct-module/pull/2#issuecomment-7559330183)|AUTO, безопасная публикация и приёмка|
-|[#5 +448 / −90](https://github.com/alexpovstin/direct-module/pull/5/files) draft|[оба ОС](https://github.com/alexpovstin/direct-module/actions/runs/48402642092)|[комментарий](https://github.com/alexpovstin/direct-module/pull/5#issuecomment-7565518343)|Проверки каталога и 0003, прикладная проверка была на d5892af|
-|[#7 +545 / −6](https://github.com/alexpovstin/direct-module/pull/7/files) draft|[оба ОС](https://github.com/alexpovstin/direct-module/actions/runs/48124280845)|[комментарий](https://github.com/alexpovstin/direct-module/pull/7#issuecomment-7526015391)|Быстрый preview и установка Chromium|
-|[#8 +1165 / −3](https://github.com/alexpovstin/direct-module/pull/8/files) open|[оба ОС](https://github.com/alexpovstin/direct-module/actions/runs/48401269927)|[комментарий](https://github.com/alexpovstin/direct-module/pull/8#issuecomment-7565363534)|История и обе миграции, облачная проверка на 347be53|
-|[#10 +2057 / −142](https://github.com/alexpovstin/direct-module/pull/10/files) draft|[оба ОС](https://github.com/alexpovstin/direct-module/actions/runs/49822263128)|[комментарий](https://github.com/alexpovstin/direct-module/pull/10#issuecomment-7774521121)|Редактор, таймер, журнал, синтетика и актуальный регламент|
+|[#2 +1385 / −56](https://github.com/alexpovstin/direct-module/pull/2/files) open|[обе ОС](https://github.com/alexpovstin/direct-module/actions/runs/48357064681)|[комментарий](https://github.com/alexpovstin/direct-module/pull/2#issuecomment-7559330183)|AUTO, безопасная публикация и приёмка|
+|[#5 +448 / −90](https://github.com/alexpovstin/direct-module/pull/5/files) draft|[обе ОС](https://github.com/alexpovstin/direct-module/actions/runs/48402642092)|[комментарий](https://github.com/alexpovstin/direct-module/pull/5#issuecomment-7565518343)|Проверки каталога и 0003, прикладная проверка была на d5892af|
+|[#7 +545 / −6](https://github.com/alexpovstin/direct-module/pull/7/files) draft|[обе ОС](https://github.com/alexpovstin/direct-module/actions/runs/48124280845)|[комментарий](https://github.com/alexpovstin/direct-module/pull/7#issuecomment-7526015391)|Быстрый preview и установка Chromium|
+|[#8 +1165 / −3](https://github.com/alexpovstin/direct-module/pull/8/files) open|[обе ОС](https://github.com/alexpovstin/direct-module/actions/runs/48401269927)|[комментарий](https://github.com/alexpovstin/direct-module/pull/8#issuecomment-7565363534)|История и обе миграции, облачная проверка на 347be53|
+|[#10 +2057 / −142](https://github.com/alexpovstin/direct-module/pull/10/files) draft|[обе ОС](https://github.com/alexpovstin/direct-module/actions/runs/49822263128)|[комментарий](https://github.com/alexpovstin/direct-module/pull/10#issuecomment-7774521121)|Редактор, таймер, журнал, синтетика и актуальный регламент|
 
 [STATUS #10](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/STATUS.md#L37-L84) содержит хронику #8, но дерево #10 не содержит history.py и миграций #8. В начале STATUS упомянуты семь разделов, [текущая навигация](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/direct_module/static/index.html#L11-L23) содержит девять. README #10 описывает работу рядом с БД истории, не гарантирует единый путь upgrade. [Три теста #7](https://github.com/alexpovstin/direct-module/blob/abe474820bdfbc82680eb1dcdb02c135169b425c/tests/test_report_preview.py#L8-L40) сохранились [в #10](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/tests/test_report_preview.py#L8-L42) с проверкой логина. Это основание сопоставлять функции, а не считать все отличия поглощёнными.
 
@@ -134,3 +134,34 @@ ReportStore → отдельная .reports.sqlite3: reports, timers, report_run
 5. Альтернатива — буквально #2 → #5 → #7 → #8 → #10. Проще проследить происхождение, но повторно сводятся две версии preview и одни UI-файлы. Вариант начинать всю сборку от #10 быстрее для показа, но смешивает конфликты UI с проверкой миграций. Ни один порядок не проверялся слиянием в этом аудите.
 
 **КТ4 · 16:19 UTC.** Привязка рисков к коду и проверкам завершена. Повторная сверка #12 и #10 без смены SHA. Управленческие события отсутствуют. Не выполнены физическая проверка, интеграция и общий CI. Далее контракты редактора и этапы для согласования.
+
+## Что остаётся владельцу и какие решения открыты
+
+**Ближайшее действие — одна прикладная проверка [#6](https://github.com/alexpovstin/direct-module/issues/6).** Текущая рабочая копия ПК и её локальные изменения неизвестны. Для безопасной сверки в PowerShell в папке проекта сначала проверить состояние, при локальных изменениях сохранить их отдельно до перехода. Ниже только ориентир для будущей приёмки. В рамках аудита переключать ПК или отправлять сообщения не требуется.
+
+```powershell
+git status --short --branch
+git fetch origin issue-6-telegram-mvp
+git rev-parse FETCH_HEAD
+```
+
+Только при чистой копии и совпадении удалённой ревизии со строкой #10 в таблице выполнить команды ниже.
+
+```powershell
+git switch issue-6-telegram-mvp
+git merge --ff-only origin/issue-6-telegram-mvp
+git rev-parse HEAD
+```
+
+После сверки полного HEAD — [инструкция запуска панели](https://github.com/alexpovstin/direct-module/blob/45b03747ca0b0d5a35315bc7b60feba56eba8693/README.md#L205-L232). Владелец должен увидеть название аккаунта, вчера по Москве, показы, клики, стоимость с валютой и НДС, конверсии одной цели AUTO или прочерк при отсутствии, явную пометку демо и время. В согласованном личном чате после однократного ручного запуска из выключенного таймера проверить получение, открытие, читаемость с телефона, переносы, отсутствие обрезки. Это не проверка точности Direct на демо. Только после этого проверять расписание. Не просить владельца воспроизводить аварии.
+
+Для показа владельцу при обсуждении UX — переход из карточки без потери организации, различие поиска и чтения, видимость активного раздела, старый PNG после правки, длинный заголовок, наследование и исключение периода. Это материалы для решения о дизайне, не дополнительные условия первой отправки.
+
+|Вопрос владельцу до соответствующей итерации|Без ответа|
+|---|---|
+|Кто определяет связь строки LpDB и организации, какие поля допускают локальное изменение?|Не заводить второй реестр и обратную запись.|
+|Какие роли вправе выбирать адресата, кто подтверждает перенос аккаунта и повтор выпуска?|Не расширять клиентскую доставку и доступ по общему ключу.|
+|Как трактовать пропуск более суток, допустимую давность, повтор за те же даты и новую редакцию?|Без слепой досылки, решение фиксировать вручную.|
+|Сравнение с месяцем — календарная дата или соответствующий день недели, как обрабатывать короткий месяц?|Оставить сдвиги 1/7 дней.|
+|Какой уровень детализации связывает гипотезу с расходом и заявкой, какие цели и сроки пересмотра нужны?|Не выводить эффективность гипотез из дневной суммы аккаунта.|
+|Холст должен допускать перекрытие, произвольную высоту и отдельную мобильную композицию?|Сравнить на одном макете до выбора движка.|
