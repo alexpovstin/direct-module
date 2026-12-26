@@ -45,6 +45,7 @@ from .models import (
     Organization,
     Permission,
 )
+from .report_approval import approval, validate_approval
 from .report_delivery import Delivery, ReportStore, Timer
 from .report_layout import ReportLayout, layout_png
 from .report_preview import MOSCOW, build_html, demo_report, load_report, render_png
@@ -100,7 +101,12 @@ def create_app(
     def render_layout(layout, scheduled_at):
         return layout_png(layout, scheduled_at, settings, transport=transport)
 
-    delivery = Delivery(store, render_layout, **({"send": report_sender} if report_sender else {}))
+    def validate(timer, layout):
+        validate_approval(engine, timer, layout)
+
+    delivery = Delivery(
+        store, render_layout, validate=validate, **({"send": report_sender} if report_sender else {}),
+    )
     logger = logging.getLogger(__name__)
 
     async def schedule_reports(stop):
@@ -131,6 +137,8 @@ def create_app(
                     DirectLive4(yandex),
                     interpreter or DeterministicInterpreter(),
                 )
+                app.state.delivery = delivery
+                await asyncio.to_thread(delivery.recover)
                 stop = asyncio.Event()
                 scheduler = asyncio.create_task(schedule_reports(stop))
                 try:
@@ -252,7 +260,16 @@ def create_app(
 
     @admin.get("/reporting")
     def reporting():
-        return store.list()
+        data = store.list()
+        for row in data["timers"]:
+            timer = Timer.model_validate({k: v for k, v in row.items() if k != "id"})
+            row.pop("confirmation", None)
+            try:
+                validate(timer, store.report(timer.report_id))
+                row["needs_confirmation"] = False
+            except ModuleError:
+                row["needs_confirmation"] = True
+        return data
 
     @admin.post("/reporting/reports")
     def create_saved_report(data: ReportLayout):
@@ -269,13 +286,24 @@ def create_app(
         except RuntimeError as error:
             raise ModuleError("report_preview_unavailable", str(error), 503) from None
 
+    @admin.post("/reporting/approval")
+    def approval_summary(data: Timer):
+        return approval(engine, data, store.report(data.report_id))
+
+    def save_timer(data: Timer, identifier: int | None):
+        layout = store.report(data.report_id)
+        if layout.account_id is None and data.confirmation is None:
+            data.confirmation = approval(engine, data, layout)["confirmation"]
+        validate(data, layout)
+        return store.save_timer(data, identifier, datetime.now(UTC))
+
     @admin.post("/reporting/timers")
     def create_timer(data: Timer):
-        return store.save_timer(data, None, datetime.now(UTC))
+        return save_timer(data, None)
 
     @admin.put("/reporting/timers/{identifier}")
     def update_timer(identifier: int, data: Timer):
-        return store.save_timer(data, identifier, datetime.now(UTC))
+        return save_timer(data, identifier)
 
     @admin.post("/reporting/timers/{identifier}/send")
     def send_report(identifier: int):

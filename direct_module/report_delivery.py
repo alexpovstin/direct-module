@@ -24,6 +24,7 @@ class Timer(Input):
     weekdays: list[int] = Field(default_factory=lambda: list(range(7)), min_length=1, max_length=7)
     recipient: str
     enabled: bool = False
+    confirmation: str | None = Field(default=None, max_length=64)
 
     @field_validator("timezone")
     @classmethod
@@ -70,6 +71,9 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 CREATE TABLE IF NOT EXISTS timers (
     id INTEGER PRIMARY KEY, specification TEXT NOT NULL, activated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS run_approvals (
+    run_id INTEGER PRIMARY KEY, confirmation TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS report_runs (
     id INTEGER PRIMARY KEY,
@@ -178,11 +182,13 @@ class ReportStore:
             cursor = db.execute(
                 """INSERT INTO report_runs
                    (report_id, timer_id, specification, recipient, scheduled_at, start, end, state, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, 'sending', ?)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 'preparing', ?)
                    ON CONFLICT DO NOTHING""",
                 (timer.report_id, timer_id, layout.model_dump_json(), timer.recipient,
                  scheduled_at.isoformat(), start.isoformat(), end.isoformat(), updated),
             )
+            if cursor.rowcount and timer.confirmation:
+                db.execute("INSERT INTO run_approvals VALUES (?, ?)", (cursor.lastrowid, timer.confirmation))
             row = db.execute(
                 """SELECT * FROM report_runs WHERE (timer_id=? AND scheduled_at=?)
                    OR (report_id=? AND start=? AND end=? AND recipient=?)
@@ -192,10 +198,18 @@ class ReportStore:
             ).fetchone()
         return row, cursor.rowcount == 1
 
+    def pending_retry(self, identifier):
+        with self.connect() as db:
+            return db.execute(
+                """SELECT r.*, a.confirmation FROM report_runs r
+                   LEFT JOIN run_approvals a ON a.run_id=r.id
+                   WHERE r.id=? AND r.state='failed'""", (identifier,),
+            ).fetchone()
+
     def claim_retry(self, identifier):
         with self.connect() as db:
             cursor = db.execute(
-                """UPDATE report_runs SET state='sending', diagnostic=NULL, attempts=attempts+1,
+                """UPDATE report_runs SET state='preparing', diagnostic=NULL, attempts=attempts+1,
                    updated_at=? WHERE id=? AND state='failed'""",
                 (datetime.now(UTC).isoformat(), identifier),
             )
@@ -213,7 +227,10 @@ class ReportStore:
 
     def result(self, identifier):
         with self.connect() as db:
-            return dict(db.execute(f"SELECT {RUN_FIELDS} FROM report_runs WHERE id=?", (identifier,)).fetchone())
+            row = db.execute(f"SELECT {RUN_FIELDS} FROM report_runs WHERE id=?", (identifier,)).fetchone()
+        if row is None:
+            raise ModuleError("not_found", "Выпуск не найден.", 404)
+        return dict(row)
 
 
 def telegram_send(image: bytes, recipient: str) -> tuple[str, str | None]:
@@ -239,29 +256,81 @@ def telegram_send(image: bytes, recipient: str) -> tuple[str, str | None]:
     return "uncertain", "telegram_result_unknown"
 
 
+def approval_required():
+    return ModuleError(
+        "approval_required",
+        "Проверьте организацию, доступ, версию отчёта и чат. Согласуйте таймер заново.", 409,
+    )
+
+
 class Delivery:
-    def __init__(self, store, render, send=telegram_send):
+    def __init__(self, store, render, send=telegram_send, *, validate=None):
         self.store = store
         self.render = render
         self.send = send
+        self.validate = validate
+
+    @contextmanager
+    def exclusive(self):
+        # A separate SQLite lock leaves the journal readable during rendering.
+        # The OS releases it even if the process exits without cleanup.
+        lock = self.store.path.with_suffix(".lock.sqlite3")
+        with closing(sqlite3.connect(lock, timeout=0)) as db:
+            try:
+                db.execute("BEGIN EXCLUSIVE")
+            except sqlite3.OperationalError as error:
+                raise ModuleError("delivery_busy", "Дождитесь завершения выпуска.", 409) from error
+            yield
+
+    def recover(self):
+        if not self.store.path.is_file():
+            return
+        with self.exclusive(), self.store.connect() as db:
+            db.execute(
+                """UPDATE report_runs SET diagnostic='interrupted_' || state,
+                   state='review', updated_at=? WHERE state IN ('preparing', 'sending')""",
+                (datetime.now(UTC).isoformat(),),
+            )
+
+    def _check(self, timer_id, timer, layout):
+        if self.validate:
+            if self.store.timer(timer_id) != timer or self.store.report(timer.report_id) != layout:
+                raise approval_required()
+            self.validate(timer, layout)
+        elif layout.account_id is not None:
+            raise approval_required()
 
     def run(self, timer_id, timer, scheduled_at):
-        row, claimed = self.store.claim(timer_id, timer, scheduled_at, self.store.report(timer.report_id))
-        return self._deliver(row, claimed)
+        with self.exclusive():
+            layout = self.store.report(timer.report_id)
+            self._check(timer_id, timer, layout)
+            row, claimed = self.store.claim(timer_id, timer, scheduled_at, layout)
+            return self._deliver(row, claimed, timer)
 
     def retry(self, identifier):
-        return self._deliver(*self.store.claim_retry(identifier))
+        with self.exclusive():
+            row = self.store.pending_retry(identifier)
+            if row is None:
+                return self.store.result(identifier)
+            timer = self.store.timer(row["timer_id"])
+            if (timer.recipient != row["recipient"] or timer.report_id != row["report_id"]
+                    or timer.confirmation != row["confirmation"]):
+                raise approval_required()
+            self._check(row["timer_id"], timer, ReportLayout.model_validate_json(row["specification"]))
+            return self._deliver(*self.store.claim_retry(identifier), timer)
 
-    def _deliver(self, row, claimed):
+    def _deliver(self, row, claimed, timer):
         if claimed:
             try:
                 layout = ReportLayout.model_validate_json(row["specification"])
                 image = self.render(layout, datetime.fromisoformat(row["scheduled_at"]))
+                self._check(row["timer_id"], timer, layout)
             except ModuleError as error:
                 self.store.finish(row["id"], "failed", error.code)
             except Exception:
                 self.store.finish(row["id"], "failed", "report_render_failed")
             else:
+                self.store.finish(row["id"], "sending", None)
                 try:
                     state, diagnostic = self.send(image, row["recipient"])
                 except Exception:

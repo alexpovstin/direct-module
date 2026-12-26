@@ -116,8 +116,11 @@ def save_organization(session: Session, data: OrganizationInput, identifier: int
     accounts = [require_row(session, Account, account_id) for account_id in sorted(selected)]
     for account in attached:
         if account.id not in selected:
+            audit(session, "local", "delivery_scope_changed", account.id)
             account.organization_id = None
     for account in accounts:
+        if account.organization_id != row.id:
+            audit(session, "local", "delivery_scope_changed", account.id)
         account.organization_id = row.id
     audit(session, "local", "save_organization", row.id)
     return organization_view(row)
@@ -126,6 +129,8 @@ def save_organization(session: Session, data: OrganizationInput, identifier: int
 def update_account(session: Session, account: Account, settings: AccountSettings) -> dict:
     if settings.organization_id is not None:
         require_row(session, Organization, settings.organization_id)
+    if account.organization_id != settings.organization_id:
+        audit(session, "local", "delivery_scope_changed", account.id)
     account.organization_id = settings.organization_id
     account.shared_account_id = settings.shared_account_id
     account.balance_vat = settings.balance_vat
@@ -151,6 +156,8 @@ def save_permission(session: Session, command: PermissionInput) -> dict:
             .on_conflict_do_nothing()
         )
     else:
+        if command.principal == "local" and op == "get_spending":
+            audit(session, "local", "delivery_scope_changed", target)
         session.execute(
             delete(Permission).where(
                 Permission.principal == command.principal,

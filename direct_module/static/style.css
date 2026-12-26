@@ -136,3 +136,12 @@ pre { overflow: auto; padding: .85rem; background: #142439; color: #f1f5fb; bord
 
 .saved-blocks { gap: .75rem; }
 .saved-block { border: 1px solid #d6e0ea; border-radius: 6px; min-width: 0; padding: .8rem; }
+
+/* Long saved names must not set the minimum grid or flex track size. */
+.form, .field, .actions > *, .form > *, select, input, textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.form { max-width: min(100%, 36rem); }
+.field, .form { grid-template-columns: minmax(0, 1fr); }
+.notice, .report-status { overflow-wrap: anywhere; }

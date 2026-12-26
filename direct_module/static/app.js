@@ -981,6 +981,18 @@ function savedReportPanel(data) {
       throw error;
     }
   });
+  let dirty = false;
+  function invalidate() {
+    dirty = true;
+    clearReportPreview();
+    preview.hidden = download.hidden = true;
+    preview.removeAttribute("src");
+    download.removeAttribute("href");
+    reportStatus("Макет изменён. Обновите предпросмотр и сохраните отчёт перед отправкой.");
+  }
+  editor.addEventListener("input", invalidate);
+  editor.addEventListener("change", invalidate);
+  new MutationObserver(invalidate).observe(blocks.element.querySelector(".saved-blocks"), {childList: true});
   const showPreview = button("Предпросмотр макета", async () => {
     clearReportPreview();
     preview.hidden = download.hidden = true;
@@ -1023,19 +1035,23 @@ function savedReportPanel(data) {
       throw error;
     }
   });
-  return panel("Сохранённые отчёты",
+  const element = panel("Сохранённые отчёты",
     node("div", {class: "actions"}, field("Открыть отчёт", chosen),
       button("Создать отчёт", () => startReport(), true)),
     editor, showPreview, status, preview, download);
+  return {element, dirty: () => dirty};
 }
 
 const weekdayNames = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const deliveryStates = {
   sent: "API подтвердил отправку", failed: "Ошибка", uncertain: "Результат неизвестен",
-  sending: "Отправляется или прервано",
+  preparing: "Подготовка", sending: "Отправляется", review: "Требует сверки",
 };
 
 const deliveryMessages = {
+  interrupted_preparing: "Подготовка прервана до отправки. Сверьте выпуск. Автоповтора нет.",
+  interrupted_sending: "Исход отправки неизвестен. Проверьте чат. Автоповтора нет.",
+  approval_required: "Сверьте организацию, права и чат. Согласуйте таймер заново.",
   telegram_token_required: "Настройте токен бота в окружении сервера.",
   telegram_connect: "Связь с Telegram не установлена.",
   telegram_rejected: "Telegram отклонил запрос. Проверьте токен, чат и права бота.",
@@ -1043,10 +1059,14 @@ const deliveryMessages = {
   report_render_failed: "Проверьте предпросмотр этого отчёта.",
 };
 
-function reportingTimers(data) {
+function reportingTimers(data, editor) {
+  let changed = false;
+  function requireSaved() {
+    if (editor.dirty() || changed) throw new Error("Сохраните изменения отчёта и таймера перед отправкой.");
+  }
   const {reports, timers, runs} = data.reporting;
   const draft = timers.find(row => row.id === openedTimer);
-  const chosen = select("timer", [["", "Новый таймер"], ...timers.map(row => [row.id, row.name])],
+  const chosen = select("timer", [["", "Новый таймер"], ...timers.map(row => [row.id, row.name + (row.needs_confirmation ? " · Согласовать" : "")])],
     draft?.id || "");
   chosen.addEventListener("change", () => {
     openedTimer = Number(chosen.value) || null;
@@ -1067,16 +1087,27 @@ function reportingTimers(data) {
     node("label", {}, input("enabled", "yes", {type: "checkbox", checked: draft?.enabled ? "" : null}),
       "Включить отправку по расписанию в указанный чат"),
   ], async values => {
-    const saved = await request("/reporting/timers" + (draft ? "/" + draft.id : ""), draft ? "PUT" : "POST", {
+    if (editor.dirty()) throw new Error("Сначала сохраните изменения отчёта.");
+    const timer = {
       name: values.get("name"), report_id: Number(values.get("report_id")), at: values.get("at"),
       timezone: values.get("timezone"), weekdays: values.getAll("weekday").map(Number),
       recipient: String(values.get("recipient")).trim(), enabled: values.has("enabled"),
-    });
+    };
+    const check = await request("/reporting/approval", "POST", timer);
+    if (!window.confirm(["Согласовать выпуск?", check.source, check.report, "Чат " + timer.recipient,
+      timer.enabled ? "Расписание включено" : "Расписание выключено"].join("\n"))) return;
+    const saved = await request("/reporting/timers" + (draft ? "/" + draft.id : ""),
+      draft ? "PUT" : "POST", {...timer, confirmation: check.confirmation});
     openedTimer = saved.id;
     await render();
     notify("Таймер сохранён.");
   });
-  const send = draft ? button("Отправить сейчас", async () => {
+  model.addEventListener("input", () => { changed = true; });
+  model.addEventListener("change", () => { changed = true; });
+  const send = draft?.needs_confirmation
+    ? node("p", {role: "status"}, "Отправка заблокирована. Проверьте права и заново сохраните таймер.")
+    : draft ? button("Отправить сейчас", async () => {
+    requireSaved();
     if (!window.confirm("Отправить сохранённый отчёт в Telegram-чат " + draft.recipient + "?")) return;
     await request("/reporting/timers/" + draft.id + "/send", "POST");
     await render();
@@ -1093,6 +1124,7 @@ function reportingTimers(data) {
       deliveryStates[row.state] + (row.diagnostic
         ? " · " + (deliveryMessages[row.diagnostic] || row.diagnostic) : ""),
       row.state === "failed" ? button("Повторить выпуск", async () => {
+        requireSaved();
         if (!window.confirm("Повторить отправку в чат, записанный при первоначальном запуске?")) return;
         await request("/reporting/runs/" + row.id + "/retry", "POST");
         await render();
@@ -1161,7 +1193,8 @@ function reports(data) {
     clearReportPreview();
   });
   const quick = node("details", {}, node("summary", {}, "Быстрый предпросмотр"), editor, output);
-  return page("Отчёты", savedReportPanel(data), ...reportingTimers(data), panel(null, quick));
+  const saved = savedReportPanel(data);
+  return page("Отчёты", saved.element, ...reportingTimers(data, saved), panel(null, quick));
 }
 
 const views = {

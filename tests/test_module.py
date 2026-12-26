@@ -676,3 +676,85 @@ def test_saved_report_keeps_traffic_when_selected_goal_is_denied(module, monkeyp
     assert result.status_code == 200 and attempts == [((7,), "AUTO"), ((), None)]
     assert "<strong>19</strong>" in result.text
     assert "<strong>—</strong>" in result.text and "<strong>99</strong>" not in result.text
+
+
+def test_delivery_binding_survives_transfer_and_revoke(module, monkeypatch):
+    from test_report_delivery import LAYOUT, make_timer
+
+    client, _, db = module
+    org = admin(client, "/organizations", "POST", {"name": "А"}, 201)["id"]
+    _, account = own_account(client, organization_id=org)
+    grant(client, "get_spending", account)
+    calls = []
+    monkeypatch.setattr("direct_module.web.layout_png", lambda *_a, **_kw: calls.append("render") or b"x")
+    monkeypatch.setattr("direct_module.report_delivery.telegram_send", lambda *_: pytest.fail("network"))
+    delivery = client.app.state.delivery
+    monkeypatch.setattr(delivery, "send", lambda *_: (calls.append("send") or "failed", "telegram_rejected"))
+    layout = {**LAYOUT, "account_id": account, "goal": 7}
+    report = admin(client, "/reporting/reports", "POST", layout)["id"]
+    timer = make_timer(report).model_copy(update={"enabled": False}).model_dump(mode="json")
+    admin(client, "/reporting/timers", "POST", timer, 409)
+    approval = admin(client, "/reporting/approval", "POST", timer)
+    timer["confirmation"] = approval["confirmation"]
+    admin(client, "/reporting/timers", "POST", timer)
+    send = "/reporting/timers/1/send"
+    retry = "/reporting/runs/1/retry"
+    assert admin(client, send, "POST")["state"] == "failed"
+    assert calls == ["render", "send"]
+    calls.clear()
+    grant(client, "get_spending", account, allowed=False)
+    admin(client, retry, "POST", status=409)
+    grant(client, "get_spending", account)
+    admin(client, send, "POST", status=409)
+    admin(client, "/organizations", "POST", {"name": "Б", "account_ids": [account]}, 201)
+    admin(client, send, "POST", status=409)
+    admin(client, retry, "POST", status=409)
+    admin(client, "/reporting/timers/1", "PUT", timer, 409)
+    assert calls == []
+    assert admin(client, "/reporting")["timers"][0]["needs_confirmation"]
+
+
+def test_scheduled_transfer_and_change_during_render(module, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from test_report_delivery import LAYOUT, make_timer
+
+    from direct_module.db import open_engine, transaction
+    from direct_module.models import Account
+
+    client, _, db = module
+    a, b = [admin(client, "/organizations", "POST", {"name": n}, 201)["id"] for n in ("А", "Б")]
+    _, account = own_account(client, organization_id=a)
+    grant(client, "get_spending", account)
+    report = admin(client, "/reporting/reports", "POST", {**LAYOUT, "account_id": account, "goal": 7})["id"]
+    timer = make_timer(report).model_copy(update={"weekdays": list(range(7))}).model_dump(mode="json")
+    delivery = client.app.state.delivery
+    calls = []
+
+    def render(*args, **kwargs):
+        calls.append("render")
+        engine = open_engine(db)
+        with transaction(engine) as session:
+            session.get(Account, account).organization_id = a
+        engine.dispose()
+        return b"synthetic"
+
+    monkeypatch.setattr("direct_module.web.layout_png", render)
+    monkeypatch.setattr(delivery, "send", lambda *_: pytest.fail("old recipient"))
+    timer["confirmation"] = admin(client, "/reporting/approval", "POST", timer)["confirmation"]
+    admin(client, "/reporting/timers", "POST", timer)
+    admin(client, f"/organizations/{b}", "PUT", {"name": "Б", "account_ids": [account]})
+    due = (datetime.now(UTC) + timedelta(days=1)).replace(hour=6, minute=1)
+    delivery.tick(due)
+    assert calls == [] and delivery.store.list()["runs"] == []
+    admin(client, "/reporting/timers/1/send", "POST", status=409)
+    check = admin(client, "/reporting/approval", "POST", timer)
+    assert check["source"].startswith("Б")
+    timer["confirmation"] = check["confirmation"]
+    admin(client, "/reporting/timers/1", "PUT", timer)
+    delivery.tick(due)
+    run, = delivery.store.list()["runs"]
+    assert calls == ["render"]
+    assert (run["state"], run["diagnostic"]) == ("failed", "approval_required")
+    admin(client, "/reporting/runs/1/retry", "POST", status=409)
+    assert calls == ["render"]
