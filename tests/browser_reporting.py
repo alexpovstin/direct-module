@@ -112,3 +112,52 @@ def test_saved_report_and_frozen_download(local_panel):
     button("Отправить сейчас").click()
     expect(page.get_by_text("API подтвердил отправку")).to_be_visible(timeout=20000)
     assert len(accepted) == 1 and accepted[0].startswith(b"\x89PNG")
+
+
+def test_account_transfer_requires_approval_in_panel(local_panel):
+    from test_module import TEST_OAUTH
+
+    page, accepted = local_panel
+
+    def click(title):
+        page.get_by_role("button", name=title, exact=True).first.click()
+
+    page.get_by_role("link", name="Организации", exact=True).click()
+    click("Новая организация")
+    page.locator("[name=name]").first.fill("Синтетика А")
+    click("Добавить организацию")
+    click("Создать подключение")
+    token = page.locator("[name=oauth_token]")
+    page.locator("form").filter(has=token).locator("[name=name]").fill("Имитатор")
+    token.fill(TEST_OAUTH)
+    click("Сохранить подключение")
+    with page.expect_response("**/permissions/batch"):
+        click("Разрешить поиск аккаунтов для подключения")
+    click("Проверить и добавить")
+    click("Разрешить чтение расходов")
+    click("Создать отчёт")
+    expect(page.locator("[name=account_id]")).to_have_value("1")
+    page.locator("[name=goal]").fill("7")
+    click("Сохранить отчёт")
+    expect(page.locator("[name=saved_report]")).to_have_value("1")
+    page.locator("[name=name]").nth(1).fill("Таймер А")
+    page.locator("[name=at]").fill("09:00")
+    page.locator("[name=recipient]").fill("-100987")
+    click("Сохранить таймер")
+    expect(page.locator("[name=timer]")).to_have_value("1")
+    # Simulate an account transfer in a second session while this tab stays open.
+    response = page.request.post(
+        page.url.split("#")[0] + "api/v1/admin/organizations",
+        headers={"X-Direct-Module": "local-admin"},
+        data={"name": "Синтетика Б", "account_ids": [1]},
+    )
+    assert response.status == 201
+    with page.expect_response("**/timers/1/send") as result:
+        click("Отправить сейчас")
+    assert result.value.status == 409
+    expect(page.get_by_text("Проверьте организацию", exact=False)).to_be_visible()
+    page.reload()
+    page.locator("[name=timer]").select_option("1")
+    expect(page.get_by_text("Отправка заблокирована", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Отправить сейчас")).to_have_count(0)
+    assert not accepted
