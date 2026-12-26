@@ -161,3 +161,81 @@ def test_account_transfer_requires_approval_in_panel(local_panel):
     expect(page.get_by_text("Отправка заблокирована", exact=False)).to_be_visible()
     expect(page.get_by_role("button", name="Отправить сейчас")).to_have_count(0)
     assert not accepted
+
+
+@pytest.mark.parametrize("width", [360, 390])
+def test_mobile_account_path(local_panel, width):
+    from test_module import TEST_OAUTH
+
+    page, accepted = local_panel
+    page.set_viewport_size({"width": width, "height": 844})
+
+    def action(name):
+        return page.get_by_role("button", name=name, exact=True).first
+
+    def visible(control):
+        expect(control).to_be_visible()
+        # Inspect before clicking: Playwright would otherwise scroll the target into view.
+        assert control.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            const middle = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+            return r.left >= 0 && r.right <= innerWidth && r.top >= 0 &&
+                   r.bottom <= innerHeight && el.contains(middle);
+        }"""), control.bounding_box()
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+
+    page.get_by_role("link", name="Организации", exact=True).press("Enter")
+    action("Новая организация").press("Enter")
+    page.locator("[name=name]").first.fill("Учебная организация")
+    action("Добавить организацию").press("Enter")
+    create = action("Создать подключение")
+    expect(create).to_be_focused()
+    visible(create)
+    page.keyboard.press("Enter")
+    name = page.locator(".account-flow input[name=name]")
+    expect(name).to_be_focused()
+    name.fill("Учебное подключение")
+    page.locator("[name=oauth_token]").fill(TEST_OAUTH)
+    action("Сохранить подключение").press("Enter")
+    expect(page.locator(".account-flow select[name=connection]")).to_be_focused()
+    page.keyboard.press("Tab")
+    search = action("Разрешить поиск аккаунтов для подключения")
+    expect(search).to_be_focused()
+    visible(search)
+    page.keyboard.press("Space")
+    expect(page.locator("[name=login]")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(action("Проверить и добавить")).to_be_focused()
+    page.keyboard.press("Enter")
+    grant = action("Разрешить чтение расходов")
+    expect(grant).to_be_focused()
+    visible(grant)
+    page.route("**/permissions/batch", lambda r: r.fulfill(
+        status=403, json={"error": {"code": "permission_denied", "message": "Доступ отклонён."}}
+    ), times=1)
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("alert")).to_have_text("Доступ отклонён.")
+    expect(grant).to_be_focused()
+    expect(action("Создать отчёт")).to_have_count(0)
+    page.keyboard.press("Enter")
+    report = action("Создать отчёт")
+    expect(report).to_be_focused()
+    visible(report)
+    page.keyboard.press("Enter")
+    expect(page.locator("[name=account_id]")).to_have_value("1")
+    visible(page.locator("nav a[aria-current=page]"))
+    page.evaluate("scrollTo(0, document.body.scrollHeight)")
+    visible(page.locator("nav a[aria-current=page]"))
+    page.get_by_role("link", name="Организации", exact=True).press("Enter")
+    action("Настроить права").press("Enter")
+    expect(page.locator("[name=target_id]")).to_have_value("1")
+    visible(page.locator("nav a[aria-current=page]"))
+    row = page.locator("tbody tr").filter(has_text="Чтение расходов")
+    row.get_by_role("button", name="Отозвать").press("Enter")
+    expect(row).to_have_count(0)
+    expect(page.locator("[name=target_id]")).to_have_value("1")
+    page.get_by_role("link", name="Организации", exact=True).press("Enter")
+    expect(grant).to_be_visible()
+    visible(grant)
+    expect(action("Создать отчёт")).to_have_count(0)
+    assert not accepted

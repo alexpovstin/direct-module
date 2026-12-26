@@ -145,3 +145,28 @@ pre { overflow: auto; padding: .85rem; background: #142439; color: #f1f5fb; bord
 .form { max-width: min(100%, 36rem); }
 .field, .form { grid-template-columns: minmax(0, 1fr); }
 .notice, .report-status { overflow-wrap: anywhere; }
+
+.account-flow, .card-header h2 { min-width: 0; overflow-wrap: anywhere; }
+.account-flow { margin-bottom: 1rem; }
+.account-flow h3 { margin: 0 0 .8rem; font-size: 1rem; }
+.account-flow + details { margin-bottom: 1rem; }
+.account-flow .actions > button { white-space: normal; overflow-wrap: anywhere; }
+html { scroll-padding-top: 9rem; }
+@media (max-width: 600px) {
+  .notice { inset: auto .75rem .75rem; max-width: none; }
+  html { scroll-padding-bottom: 6rem; }
+  .compact table, .compact tbody, .compact tr, .compact td { display: block; }
+  .compact thead { display: block; margin-top: .75rem; }
+  .compact thead tr { display: flex; flex-wrap: wrap; }
+  .compact th { padding: .35rem; border: 0; }
+  .compact th:empty, .compact th:not(:has(button)) { display: none; }
+  .compact tbody tr { border-bottom: 1px solid var(--line); padding: .6rem 0; }
+  .compact td { overflow-wrap: anywhere; padding: .24rem 0; border: 0; }
+  .compact td:empty { display: none; }
+  .compact td:not(:last-child)::before {
+    content: attr(data-label) " · ";
+    color: var(--muted);
+  }
+  .compact .actions { align-items: stretch; flex-direction: column; gap: .15rem; }
+  .compact button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+}

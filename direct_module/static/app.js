@@ -23,6 +23,7 @@ const operations = {
   save_account: "Сохранение аккаунта",
   grant_permission: "Выдача разрешения",
   revoke_permission: "Отзыв разрешения",
+  delivery_scope_changed: "Изменение допуска к отправке отчёта",
   interpret_text: "Разбор команды",
 };
 const connectionTypes = {
@@ -109,6 +110,7 @@ async function action(control, task) {
     notify(error.message, true);
   } finally {
     control.disabled = false;
+    if (control.isConnected && document.activeElement === document.body) control.focus();
   }
 }
 
@@ -164,9 +166,10 @@ function amount(value, currency) {
   return value == null ? "—" : number(value) + " " + currency;
 }
 
-function table(columns, rows, empty) {
+function table(columns, rows, empty, compact = false) {
   if (!rows.length) return node("p", {class: "empty"}, empty);
-  const entries = rows.map(row => node("tr", {}, row.map(cell => node("td", {}, cell))));
+  const entries = rows.map(row => node("tr", {}, row.map((cell, i) =>
+    node("td", {"data-label": columns[i]}, cell))));
   const body = node("tbody", {}, entries);
   const collator = new Intl.Collator("ru", {numeric: true, sensitivity: "base"});
   const headers = columns.map((label, index) => {
@@ -186,7 +189,7 @@ function table(columns, rows, empty) {
     header.replaceChildren(sort);
     return header;
   });
-  return node("div", {class: "table-wrap"}, node("table", {},
+  return node("div", {class: compact ? "table-wrap compact" : "table-wrap"}, node("table", {},
     node("thead", {}, node("tr", {}, headers)), body));
 }
 
@@ -208,7 +211,8 @@ function editorCard(title, close, ...children) {
 function openEditor(key, value) {
   edits[key] = value;
   window.scrollTo(0, 0);
-  return render();
+  return render(key === "organization" && value != null
+    ? (value === "new" ? "input[name=name]" : ".account-flow button") : null);
 }
 
 function organizationChoices(data, empty = "Без привязки к организации") {
@@ -357,7 +361,7 @@ function organizations(data) {
     edits.organization = saved.id;
     organizationAction = null;
     liveSummaries.clear();
-    await render();
+    await render(".account-flow button");
     notify("Организация сохранена.");
   });
   return page("Организации",
@@ -367,7 +371,7 @@ function organizations(data) {
         organizationAction = null;
         selectedContact = null;
         return openEditor("organization", null);
-      }, editor, current && organizationDetails(data, current)),
+      }, current ? organizationDetails(data, current, editor) : editor),
     panel(null, table(["Название", "Псевдонимы", "Сайт", "Аккаунты", ""], data.organizations.map(item => [
       item.name, item.aliases.join(", ") || "—", item.website || "—",
       data.accounts.filter(account => account.organization_id === item.id).map(account => account.login).join(", ") || "—",
@@ -376,7 +380,7 @@ function organizations(data) {
         organizationAction = null;
         return openEditor("organization", item.id);
       }),
-    ]), "Организаций пока нет.")));
+    ]), "Организаций пока нет.", true)));
 }
 
 function contactForm(organization, contact, data = null) {
@@ -397,14 +401,14 @@ function contactForm(organization, contact, data = null) {
   });
 }
 
-function organizationDetails(data, organization) {
+function organizationDetails(data, organization, editor) {
   const contacts = data.contacts.filter(item => item.organization_id === organization.id);
   const refs = data.import_references.filter(item => item.organization_id === organization.id);
   const linked = data.accounts.filter(item => item.organization_id === organization.id);
   const manage = async actionName => {
     organizationAction = actionName;
     organizationConnection = null;
-    await render();
+    await render(actionName ? ".account-flow form :is(input,select)" : ".account-flow button");
   };
   const setup = organizationAction === "connection"
     ? connectionForm(saved => {
@@ -414,25 +418,36 @@ function organizationDetails(data, organization) {
     : organizationAction === "account" && data.connections.length
       ? accountForm(data, organization.id, organizationConnection, () => { organizationAction = null; })
       : null;
+  const accounts = linked.map(item => {
+    const granted = hasGrants(data, item.id, ["get_spending"]);
+    const primary = granted
+      ? button("Создать отчёт", () => startReport(item.id), true)
+      : button("Разрешить чтение расходов", async () => {
+        await writeGrants("local", ["get_spending"], item.id, true);
+        liveSummaries.clear();
+        await render("#report-action-" + item.id);
+        notify("Панели разрешено чтение расходов. Отправка согласуется отдельно.");
+      }, true);
+    primary.id = "report-action-" + item.id;
+    return [item.login, labelFor(data.connections, item.connection_id),
+      granted ? "Разрешено для панели" : "Панели нужен доступ",
+      node("div", {class: "actions"}, primary,
+        button("Настроить права", () => openAccountPermissions(item.id)))];
+  });
   return node("div", {},
+    node("section", {class: "account-flow"},
+      node("h3", {}, "Подключения и рекламные аккаунты"),
+      setup ? editorCard(organizationAction === "connection" ? "Новое подключение" : "Новый рекламный аккаунт",
+        () => manage(null), setup) :
+        node("div", {class: "actions"},
+          button("Создать подключение", () => manage("connection"), !data.connections.length),
+          data.connections.length ? button("Добавить рекламный аккаунт", () => manage("account")) : null),
+      table(["Аккаунт", "Подключение", "Чтение расходов", "Действия"], accounts,
+        "Сохраните подключение и проверьте аккаунт, чтобы создать отчёт.", true)),
+    node("details", {}, node("summary", {}, "Изменить организацию и привязки"), editor),
     panel("Люди", table(["Имя", "Телефон", ""], contacts.map(item => [item.name, item.phone || "—",
       button("Изменить", async () => { selectedContact = item.id; await render(); })]), "Контактов пока нет."),
       contactForm(organization, contacts.find(item => item.id === selectedContact))),
-    panel("Подключения и рекламные аккаунты",
-      setup ? editorCard(organizationAction === "connection" ? "Новое подключение" : "Новый рекламный аккаунт",
-        () => manage(null), setup) : null,
-      node("div", {class: "actions"},
-        button("Создать подключение", () => manage("connection")),
-        button("Добавить рекламный аккаунт", () => manage(data.connections.length ? "account" : "connection"))),
-      table(["Аккаунт", "Подключение", "Чтение расходов", "Действия"], linked.map(item => [
-        item.login, labelFor(data.connections, item.connection_id),
-        hasGrants(data, item.id, ["get_spending"]) ? "Разрешено" : "Требуется доступ",
-        node("div", {class: "actions"},
-          hasGrants(data, item.id, ["get_spending"])
-            ? button("Создать отчёт", () => startReport(item.id))
-            : button("Разрешить чтение расходов", () => grantSet(item.id, ["get_spending"])),
-          button("Настроить права", () => openAccountPermissions(item.id))),
-      ]), "Привязанных рекламных аккаунтов пока нет.")),
     refs.length ? panel("Строки исходной таблицы", node("p", {},
       "Полная копия зашифрована. Номера строк помогают найти исходные сведения при восстановлении архива."),
       table(["Архив", "Вкладка по порядку", "Строка"], refs.map(item =>
@@ -464,32 +479,40 @@ function accountForm(data, organizationId, connectionId, onSaved) {
   const connection = select("connection", data.connections.map(item => [item.id, item.name]), connectionId);
   const permitted = new Set(data.connections.filter(item =>
     hasGrants(data, item.id, ["discover_accounts"])).map(item => item.id));
+  const status = node("small", {role: "status"});
+  const login = input("login", "", {maxlength: 255});
   const grant = button("Разрешить поиск аккаунтов для подключения", async () => {
     const id = Number(connection.value);
     await writeGrants("local", ["discover_accounts"], id, true);
     permitted.add(id);
     update();
+    login.focus();
     notify("Поиск аккаунтов разрешён.");
   });
-  const update = () => { grant.hidden = permitted.has(Number(connection.value)); };
+  const update = () => {
+    grant.hidden = permitted.has(Number(connection.value));
+    status.textContent = grant.hidden
+      ? "Поиск разрешён. При добавлении Яндекс проверит логин."
+      : "Подключение сохранено. Сначала разрешите панели поиск аккаунтов.";
+  };
   connection.addEventListener("change", update);
   update();
   return form("Проверить и добавить", [
-    field("Подключение", connection), grant,
-    field("Логин в Яндекс Директе", input("login", "", {maxlength: 255}),
+    field("Подключение", connection), status, grant,
+    field("Логин в Яндекс Директе", login,
       "Оставьте поле пустым, чтобы добавить аккаунт, на который выдан токен этого подключения."),
     organizationId == null ? organizationField(data) : null,
   ], async values => {
     if (!permitted.has(Number(values.get("connection")))) {
       throw new Error("Сначала разрешите поиск аккаунтов для выбранного подключения.");
     }
-    await request("/accounts", "POST", {
+    const saved = await request("/accounts", "POST", {
       connection_id: Number(values.get("connection")), login: values.get("login") || null,
       organization_id: organizationId ?? (Number(values.get("organization")) || null),
     });
     onSaved();
-    await render();
-    notify("Аккаунт добавлен.");
+    await render(organizationId ? "#report-action-" + saved.id : null);
+    notify("Аккаунт проверен и добавлен.");
   });
 }
 
@@ -564,7 +587,7 @@ function connectionForm(onSaved) {
   ], async values => {
     const saved = await request("/connections", "POST", Object.fromEntries(values));
     onSaved(saved);
-    await render();
+    await render(".account-flow select[name=connection]");
     notify("Подключение сохранено.");
   });
 }
@@ -683,6 +706,11 @@ function permissions(data) {
     target.value = String(permissionAccount);
     permissionAccount = null;
   }
+  async function refreshPermissions() {
+    permissionAccount = scope.value === "account" ? Number(target.value) || null : null;
+    liveSummaries.clear();
+    await render(permissionAccount ? "select[name=target_id]" : null);
+  }
   return page("Разрешения",
     panel("Выдать доступ", form("Разрешить выбранные операции", [
       field("Откуда можно запускать команды", principal,
@@ -693,8 +721,7 @@ function permissions(data) {
       const selected = values.getAll("operation");
       if (!selected.length) throw new Error("Выберите хотя бы одну операцию.");
       await writeGrants(values.get("principal"), selected, Number(values.get("target_id")) || null, true);
-      liveSummaries.clear();
-      await render();
+      await refreshPermissions();
       notify("Разрешения выданы.");
     })),
     panel("Выданные разрешения", table(["Источник команд", "Операция", "Область", ""], data.permissions.map(item => [
@@ -704,11 +731,10 @@ function permissions(data) {
         ? labelFor(data.connections, item.target_id) : labelFor(data.accounts, item.target_id, account => account.login),
       button("Отозвать", async () => {
         await request("/permissions", "PUT", {...item, allowed: false});
-        liveSummaries.clear();
-        await render();
+        await refreshPermissions();
         notify("Разрешение отозвано.");
       }),
-    ]), "Разрешения пока не выдавались.")));
+    ]), "Разрешения пока не выдавались.", true)));
 }
 
 function log(data) {
@@ -1216,7 +1242,19 @@ const views = {
   console: ["/catalog", commandConsole],
 };
 
-async function render() {
+function revealSection() {
+  const active = document.querySelector('nav a[aria-current="page"]');
+  if (!active) return;
+  const nav = active.parentElement;
+  const link = active.getBoundingClientRect();
+  const area = nav.getBoundingClientRect();
+  if (link.left < area.left || link.right > area.right) {
+    nav.scrollLeft += link.left - area.left - (area.width - link.width) / 2;
+  }
+}
+window.addEventListener("resize", revealSection);
+
+async function render(focusSelector = null) {
   const revision = ++navigation;
   const requested = location.hash.slice(1);
   const key = Object.hasOwn(views, requested) ? requested : "overview";
@@ -1225,6 +1263,7 @@ async function render() {
     if (link.hash === "#" + key) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  revealSection();
   view.setAttribute("aria-busy", "true");
   view.inert = true;
   try {
@@ -1243,6 +1282,11 @@ async function render() {
     if (revision === navigation) {
       view.setAttribute("aria-busy", "false");
       view.inert = false;
+      const target = focusSelector && view.querySelector(focusSelector);
+      if (target) {
+        target.focus({preventScroll: true});
+        target.scrollIntoView({block: "center", inline: "nearest"});
+      }
     }
   }
 }
@@ -1251,6 +1295,7 @@ window.addEventListener("hashchange", () => {
   clearReportPreview();
   view.replaceChildren();
   notify("");
-  render();
+  window.scrollTo(0, 0);
+  render(location.hash === "#reports" && reportAccount ? "input[name=name]" : null);
 });
 render();
