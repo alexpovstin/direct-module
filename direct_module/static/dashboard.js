@@ -126,7 +126,7 @@ function render(nextWidth, widgets) {
   width = nextWidth;
   const columns = width === 390 ? 2 : 12;
   grid = GridStack.init({
-    column: columns, cellHeight: 62, margin: 6, maxRow: 32, float: true, staticGrid: !editing,
+    column: columns, cellHeight: 62, margin: 6, maxRow: 32, float: true, animate: false, staticGrid: !editing,
     alwaysShowResizeHandle: true,
     draggable: {handle: ".widget-title"},
     nonce: document.querySelector('meta[name="style-nonce"]').content,

@@ -55,7 +55,23 @@ def test_dashboard_edit_reopen_and_freeze(browser_panel):
     expect(page.locator(".grid-stack")).to_have_attribute("gs-current-row", "18")
     expect(page.locator(".grid-stack-item")).to_have_count(4)
     assert page.evaluate("document.documentElement.scrollWidth") == 390
+    page.get_by_role("button", name="Редактировать").click()
+    mobile_handle = text.locator(".ui-resizable-se")
+    mobile_handle.scroll_into_view_if_needed()
+    bounds = mobile_handle.bounding_box()
+    x = bounds["x"] + bounds["width"] / 2
+    y = bounds["y"] + bounds["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 62, steps=10)
+    page.mouse.up()
+    assert text.evaluate("el => el.gridstackNode.h") == 4
+    page.get_by_role("button", name="Сохранить раскладку").click()
+    expect(page.locator("#status")).to_have_text("Раскладка сохранена в этом браузере.")
     assert len(calls) == mobile_start
+    page.reload()
+    expect(page.locator("body")).to_have_attribute("data-ready", "")
+    assert text.evaluate("el => el.gridstackNode.h") == 4
     page.get_by_role("button", name="Зафиксировать выпуск").click()
     expect(page.locator("#frozen")).to_contain_text("мобильная раскладка")
 

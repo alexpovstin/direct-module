@@ -20,3 +20,4 @@
 .widget-table td:last-child, .widget-table th:last-child { text-align: right; }
 body[data-mode="export"] .dashboard-controls, body[data-mode="export"] .dashboard-nav { display: none; }
 body[data-mode="export"] .dashboard { width: 100%; padding: 1.3rem 1rem; overflow: hidden; }
+.dashboard-controls #status:empty, .dashboard-controls #frozen:empty { margin: 0; min-height: 0; }
