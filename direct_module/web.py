@@ -46,7 +46,7 @@ from .models import (
     Permission,
 )
 from .report_approval import approval, validate_approval
-from .report_delivery import Delivery, ReportStore, Timer
+from .report_delivery import Delivery, ReportStore, Timer, approval_required
 from .report_layout import ReportLayout, layout_png
 from .report_preview import MOSCOW, build_html, demo_report, load_report, render_png
 from .schemas import (
@@ -263,7 +263,7 @@ def create_app(
         data = store.list()
         for row in data["timers"]:
             timer = Timer.model_validate({k: v for k, v in row.items() if k != "id"})
-            row.pop("confirmation", None)
+            row["revision"] = row.pop("confirmation", None)
             try:
                 validate(timer, store.report(timer.report_id))
                 row["needs_confirmation"] = False
@@ -306,8 +306,12 @@ def create_app(
         return save_timer(data, identifier)
 
     @admin.post("/reporting/timers/{identifier}/send")
-    def send_report(identifier: int):
-        return delivery.run(identifier, store.timer(identifier), datetime.now(UTC))
+    def send_report(identifier: int, request: Request):
+        timer = store.timer(identifier)
+        expected = request.headers.get("if-match")
+        if expected is not None and expected != timer.confirmation:
+            raise approval_required()
+        return delivery.run(identifier, timer, datetime.now(UTC))
 
     @admin.post("/reporting/runs/{identifier}/retry")
     def retry_report(identifier: int):

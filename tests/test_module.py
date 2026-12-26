@@ -678,7 +678,8 @@ def test_saved_report_keeps_traffic_when_selected_goal_is_denied(module, monkeyp
     assert "<strong>—</strong>" in result.text and "<strong>99</strong>" not in result.text
 
 
-def test_delivery_binding_survives_transfer_and_revoke(module, monkeypatch):
+@pytest.mark.parametrize("change", ["transfer", "revoke", "layout", "recipient"])
+def test_delivery_binding_survives_transfer_and_revoke(module, monkeypatch, change):
     from test_report_delivery import LAYOUT, make_timer
 
     client, _, db = module
@@ -687,7 +688,6 @@ def test_delivery_binding_survives_transfer_and_revoke(module, monkeypatch):
     grant(client, "get_spending", account)
     calls = []
     monkeypatch.setattr("direct_module.web.layout_png", lambda *_a, **_kw: calls.append("render") or b"x")
-    monkeypatch.setattr("direct_module.report_delivery.telegram_send", lambda *_: pytest.fail("network"))
     delivery = client.app.state.delivery
     monkeypatch.setattr(delivery, "send", lambda *_: (calls.append("send") or "failed", "telegram_rejected"))
     layout = {**LAYOUT, "account_id": account, "goal": 7}
@@ -702,11 +702,24 @@ def test_delivery_binding_survives_transfer_and_revoke(module, monkeypatch):
     assert admin(client, send, "POST")["state"] == "failed"
     assert calls == ["render", "send"]
     calls.clear()
-    grant(client, "get_spending", account, allowed=False)
-    admin(client, retry, "POST", status=409)
-    grant(client, "get_spending", account)
-    admin(client, send, "POST", status=409)
-    admin(client, "/organizations", "POST", {"name": "Б", "account_ids": [account]}, 201)
+    if change == "revoke":
+        grant(client, "get_spending", account, allowed=False)
+        admin(client, retry, "POST", status=409)
+        grant(client, "get_spending", account)
+    elif change == "transfer":
+        admin(client, "/organizations", "POST", {"name": "Б", "account_ids": [account]}, 201)
+    elif change == "layout":
+        admin(client, "/reporting/reports/1", "PUT", {**layout, "name": "Другая версия"})
+    else:
+        timer["recipient"] = "-100988"
+        admin(client, "/reporting/timers/1", "PUT", timer, 409)
+        timer["confirmation"] = admin(client, "/reporting/approval", "POST", timer)["confirmation"]
+        admin(client, "/reporting/timers/1", "PUT", timer)
+        old_tab = client.post(ADMIN + send, headers={**ADMIN_HEADERS, "If-Match": approval["confirmation"]})
+        assert old_tab.status_code == 409
+        admin(client, retry, "POST", status=409)
+        assert calls == []
+        return
     admin(client, send, "POST", status=409)
     admin(client, retry, "POST", status=409)
     admin(client, "/reporting/timers/1", "PUT", timer, 409)

@@ -58,7 +58,7 @@ let organizationAction = null;
 let organizationConnection = null;
 let navigation = 0;
 let fieldSequence = 0;
-let reportPreviewUrl = null;
+const previewUrls = new Map();
 
 function node(tag, options = {}, ...children) {
   const element = document.createElement(tag);
@@ -77,8 +77,8 @@ function notify(message, error = false) {
   noticeMessage.textContent = message;
 }
 
-async function request(path, method = "GET", body, responseType = "json") {
-  const headers = {"X-Direct-Module": "local-admin"};
+async function request(path, method = "GET", body, responseType = "json", extraHeaders = {}) {
+  const headers = {"X-Direct-Module": "local-admin", ...extraHeaders};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch("/api/v1/admin" + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
@@ -787,9 +787,12 @@ function commandConsole(data) {
     }), examples, output));
 }
 
-function clearReportPreview() {
-  if (reportPreviewUrl) URL.revokeObjectURL(reportPreviewUrl);
-  reportPreviewUrl = null;
+function clearReportPreview(kind) {
+  for (const [key, url] of previewUrls) {
+    if (kind && key !== kind) continue;
+    URL.revokeObjectURL(url);
+    previewUrls.delete(key);
+  }
 }
 
 const savedPeriods = [
@@ -984,7 +987,7 @@ function savedReportPanel(data) {
   let dirty = false;
   function invalidate() {
     dirty = true;
-    clearReportPreview();
+    clearReportPreview("saved");
     preview.hidden = download.hidden = true;
     preview.removeAttribute("src");
     download.removeAttribute("href");
@@ -994,7 +997,7 @@ function savedReportPanel(data) {
   editor.addEventListener("change", invalidate);
   new MutationObserver(invalidate).observe(blocks.element.querySelector(".saved-blocks"), {childList: true});
   const showPreview = button("Предпросмотр макета", async () => {
-    clearReportPreview();
+    clearReportPreview("saved");
     preview.hidden = download.hidden = true;
     reportStatus("Формируем PNG…");
     try {
@@ -1026,7 +1029,7 @@ function savedReportPanel(data) {
         reportStatus("Настройки изменились. Сформируйте предпросмотр заново.");
         return;
       }
-      reportPreviewUrl = url;
+      previewUrls.set("saved", url);
       download.href = url;
       preview.hidden = download.hidden = false;
       reportStatus("PNG готов · " + preview.naturalWidth + " × " + preview.naturalHeight + " px");
@@ -1066,8 +1069,8 @@ function reportingTimers(data, editor) {
   }
   const {reports, timers, runs} = data.reporting;
   const draft = timers.find(row => row.id === openedTimer);
-  const chosen = select("timer", [["", "Новый таймер"], ...timers.map(row => [row.id, row.name + (row.needs_confirmation ? " · Согласовать" : "")])],
-    draft?.id || "");
+  const choices = timers.map(row => [row.id, row.name + (row.needs_confirmation ? " · Согласовать" : "")]);
+  const chosen = select("timer", [["", "Новый таймер"], ...choices], draft?.id || "");
   chosen.addEventListener("change", () => {
     openedTimer = Number(chosen.value) || null;
     render();
@@ -1109,7 +1112,8 @@ function reportingTimers(data, editor) {
     : draft ? button("Отправить сейчас", async () => {
     requireSaved();
     if (!window.confirm("Отправить сохранённый отчёт в Telegram-чат " + draft.recipient + "?")) return;
-    await request("/reporting/timers/" + draft.id + "/send", "POST");
+    await request("/reporting/timers/" + draft.id + "/send", "POST", undefined, "json",
+      {"If-Match": draft.revision});
     await render();
   }) : null;
   const timer = panel("Таймеры Telegram", button("Добавить таймер", async () => {
@@ -1182,15 +1186,18 @@ function reports(data) {
       metrics, width: Number(values.get("width")),
     }, "blob");
     if (!editor.isConnected || version !== settingsVersion) return;
-    clearReportPreview();
-    reportPreviewUrl = URL.createObjectURL(png);
+    clearReportPreview("quick");
+    const reportPreviewUrl = URL.createObjectURL(png);
+    previewUrls.set("quick", reportPreviewUrl);
     image.src = download.href = reportPreviewUrl;
     output.hidden = false;
   });
   editor.addEventListener("change", () => {
     settingsVersion += 1;
     output.hidden = true;
-    clearReportPreview();
+    download.removeAttribute("href");
+    image.removeAttribute("src");
+    clearReportPreview("quick");
   });
   const quick = node("details", {}, node("summary", {}, "Быстрый предпросмотр"), editor, output);
   const saved = savedReportPanel(data);
