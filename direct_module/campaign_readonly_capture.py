@@ -39,6 +39,10 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 
+class UnsupportedService(DraftRejected):
+    """Explicit unknown method, never used for auth/timeout/invalid payload."""
+
+
 class ReadApi:
     synthetic = False
 
@@ -57,6 +61,8 @@ class ReadApi:
         body = json.loads(response.content, object_pairs_hook=_reject_duplicate_json_keys)
         error = body.get("error") if isinstance(body,dict) else None
         code = error.get("error_code") if isinstance(error,dict) else None
+        if code == 55:
+            raise UnsupportedService("unsupported read method: " + service)
         require(error is None and isinstance(body,dict) and isinstance(body.get("result"),dict),
                 "API read failed: " + service + (f" code={code}" if type(code) is int else ""))
         return body["result"]
@@ -151,7 +157,10 @@ def optional(api, service, selection, ids, fields, known, extra=None, key="Id", 
     if not ids:
         return [],coverage([],req,status="not_applicable" if known else "unsupported",
                            unsupported=() if known else req)
-    rows = paged(api,service,{"SelectionCriteria":{selection:ids},"FieldNames":fields,**(extra or {})},key)
+    try:
+        rows = paged(api,service,{"SelectionCriteria":{selection:ids},"FieldNames":fields,**(extra or {})},key)
+    except UnsupportedService:
+        return [],coverage([],req,status="unsupported",unsupported=req)
     require(set(r[key] for r in rows) == set(ids),"linked entity incomplete or foreign")
     return rows,coverage(rows,req,status="complete" if known else "unsupported")
 
@@ -190,7 +199,12 @@ def capture(api, ids, target, expected_login):
     linked(a,children)
     require(k and a and {r["AdGroupId"] for r in a}==set().union(*children.values()),
         "required children absent")
-    t = paged(api,"audiencetargets",{"SelectionCriteria":select,"FieldNames":TF})
+    try:
+        t = paged(api,"audiencetargets",{"SelectionCriteria":select,"FieldNames":TF})
+        target_coverage=coverage(t,TF,unsupported=["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"])
+    except UnsupportedService:
+        t=[]
+        target_coverage=coverage([],TF,status="unsupported",unsupported=TF+["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"])
     linked(t,children)
     link_ids, lk = refs(a,"SitelinkSetId","single")
     x, xk = refs(a,"AdExtensions","callout")
@@ -230,7 +244,7 @@ def capture(api, ids, target, expected_login):
             "adgroups":coverage(g,GF+["UnifiedAdGroup.OfferRetargeting"]),
             "keywords":coverage(k,KF+["AutotargetingSettings.Categories","AutotargetingSettings.BrandOptions"]),
             "ads":coverage(a,AF+["ResponsiveAd."+f for f in RF]),
-            "targeting":coverage(t,TF,unsupported=["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"]),
+            "targeting":target_coverage,
             "sitelinks":lc,"callouts":xc,"adimages":ic},
         "raw_sha256":hashlib.sha256(raw_bytes).hexdigest()}
     report_bytes = encode(report)
