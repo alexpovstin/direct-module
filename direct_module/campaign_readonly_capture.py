@@ -68,12 +68,34 @@ class ReadApi:
         return body["result"]
 
 
+def result_shape(service,result):
+    """Only allowlisted key presence, types and bounded counts, never API values."""
+    expected=SERVICES[service]
+    if not isinstance(result,dict):
+        return {"service":service,"expected":expected,"result_type":type(result).__name__,
+                "array_state":"result_not_object","row_count":None,"known_keys":[],"extra_keys":0}
+    val=result.get(expected)
+    state=("absent" if expected not in result else
+           "list" if isinstance(val,list) else "null" if val is None else type(val).__name__)
+    allowed=set(SERVICES.values())|{"LimitedBy"}
+    return {"service":service,"expected":expected,"result_type":"dict","array_state":state,
+            "row_count":len(val) if isinstance(val,list) else None,
+            "known_keys":sorted(set(result)&allowed),"extra_keys":len(set(result)-allowed)}
+
+
+def page_reason(service,result):
+    shape=result_shape(service,result)
+    count=shape["row_count"] if shape["row_count"] is not None else -1
+    return (f"invalid response page service={service} expected={shape['expected']} "
+            f"shape={shape['array_state']} rows={count} extra={shape['extra_keys']}")
+
+
 def paged(api, service, params, key="Id"):
     out, seen, offset = [], set(), 0
     for _ in range(100):
         result = api.get(service, {**params,"Page":{"Limit":LIMIT,"Offset":offset}})
         rows = result.get(SERVICES[service]) if isinstance(result,dict) else None
-        require(isinstance(rows,list) and len(rows) <= LIMIT, "invalid response page")
+        require(isinstance(rows,list) and len(rows) <= LIMIT, page_reason(service,result))
         for r in rows:
             require(isinstance(r,dict), "invalid entity")
             val = r.get(key)
@@ -252,7 +274,67 @@ def capture(api, ids, target, expected_login):
     return raw_bytes,report_bytes
 
 
-def local_capture(ids):
+DIAG_FIELDS={
+    "clients":["ClientId","Login","Archived"], "campaigns":BASE,
+    "adgroups":["Id","CampaignId"],"keywords":["Id","CampaignId","AdGroupId"],
+    "ads":["Id","CampaignId","AdGroupId"],"audiencetargets":["Id","CampaignId","AdGroupId","RetargetingListId"],
+    "sitelinks":["Id"],"adextensions":["Id"],"adimages":["AdImageHash"],
+    "retargetinglists":["Id"],"creatives":["Id"],
+}
+
+
+class DiagnosticApi:
+    # Must never be accepted as evidence by writer, even with live read transport.
+    synthetic=True
+
+    def __init__(self,api):
+        self.api=api
+        self.shapes=[]
+        self.partial={}
+        self.calls=0
+
+    def get(self,service,params):
+        require(self.calls<20,"diagnostic query cap reached")
+        self.calls+=1
+        minimal={k:v for k,v in params.items() if k in {"SelectionCriteria","Page"}}
+        minimal["FieldNames"]=DIAG_FIELDS[service]
+        if service=="ads":
+            minimal["ResponsiveAdFieldNames"]=["SitelinkSetId","AdExtensions","AdImages","VideoExtensions"]
+        result=self.api.get(service,minimal)
+        shape=result_shape(service,result)
+        shape["offset"]=params.get("Page",{}).get("Offset",0)
+        self.shapes.append(shape)
+        # Keep only successful object-shaped raw responses locally, not client identity.
+        # This is not writer evidence. Unverified or foreign IDs remain diagnostic-only.
+        if service!="clients":
+            self.partial.setdefault(service,[]).append(result)
+        return result
+
+
+def diagnose(api,ids,target,expected_login):
+    probe=DiagnosticApi(api)
+    try:
+        capture(probe,ids,target,expected_login)
+        reason="minimum requests completed"
+        ok=True
+    except DraftRejected as exc:
+        reason=str(exc)[:160]
+        ok=False
+    except ModuleError as exc:
+        reason=exc.code
+        ok=False
+    except Exception:
+        reason="unexpected diagnostic failure"
+        ok=False
+    raw=encode({"source":"diagnostic_only","responses":probe.partial})
+    report=encode({"source":"diagnostic_only","status":"complete" if ok else "blocked",
+                   "reason":reason,"calls":probe.calls,"shapes":probe.shapes,
+                   "raw_sha256":hashlib.sha256(raw).hexdigest()})
+    require(max(len(raw),len(report))<=MAX_BYTES,"diagnostic exceeds byte limit")
+    return raw,report
+
+
+def local_capture(ids, *, diagnostic=False):
     from sqlalchemy.orm import Session
 
     from .catalog import require_grant, require_row
@@ -275,7 +357,7 @@ def local_capture(ids):
             connection=require_row(session,Connection,account.connection_id)
             token=EncryptedSecrets(settings.master_key).decrypt(connection.token_ciphertext)
             api=ReadApi(http,token,None if account.route=="own" else account.login)
-            return capture(api,ids,dict(organization_id=org_id,account_id=account_id,client_id=client_id),account.login)
+            return (diagnose if diagnostic else capture)(api,ids,dict(organization_id=org_id,account_id=account_id,client_id=client_id),account.login)
     finally:
         engine.dispose()
 
@@ -285,17 +367,27 @@ def main(argv=None):
     p.add_argument("--campaign-id",type=int,action="append",required=True)
     p.add_argument("--capture-raw",type=Path,required=True)
     p.add_argument("--capture-report",type=Path,required=True)
+    p.add_argument("--diagnose",action="store_true",help="minimal GET shape probe; never writer evidence")
     args=p.parse_args(argv)
     try:
         raw_path,report_path=args.capture_raw,args.capture_report
         require(raw_path.parent.resolve()==report_path.parent.resolve() and raw_path.parent.is_dir()
                 and raw_path.resolve()!=report_path.resolve() and not any(p.exists() or p.is_symlink() for p in (raw_path,report_path)),
                 "fresh local staging paths required")
-        raw,report=local_capture(args.campaign_id)
+        raw,report=local_capture(args.campaign_id,diagnostic=args.diagnose)
         with raw_path.open("xb") as f:
             f.write(raw)
         with report_path.open("xb") as f:
             f.write(report)
+        if args.diagnose:
+            d=json.loads(report)
+            last=d["shapes"][-1] if d["shapes"] else {}
+            print(json.dumps({"status":"diagnostic_only", "result":d["status"],"reason":d["reason"],
+                "calls":d["calls"],"last_service":last.get("service","none"),
+                "last_expected":last.get("expected","none"),"last_shape":last.get("array_state","none"),
+                "last_rows":last.get("row_count") if last.get("row_count") is not None else -1,
+                "last_known_keys":"|".join(last.get("known_keys",[])),"last_extra_keys":last.get("extra_keys",0)}))
+            return 0 if d["status"]=="complete" else 2
         payload=json.loads(raw)
         print(json.dumps({"status":"captured_readonly","campaigns":len(payload["campaigns"]),
             "groups":len(payload["adgroups"]),"keywords":len(payload["keywords"]),"ads":len(payload["ads"]),
