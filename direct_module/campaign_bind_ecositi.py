@@ -42,6 +42,49 @@ CLIENT_FIELDS = ["Login", "ClientId", "Currency", "Type", "Grants", "Representat
                  "VatRate", "ForbiddenPlatform", "AvailableCampaignTypes"]
 GEO_FIELDS = ["GeoRegionId", "GeoRegionName", "ParentGeoRegionNames"]
 PLACEHOLDER_REGIONS = {900003, 900004}
+SUBSET_CONFIRM = "OWNER APPROVED THESE EXCLUSIONS"
+SETTLEMENT_TYPES = {"City", "City district", "Village", "Rural settlement"}
+REGION_TYPES = {"Region", "Administrative area"}
+
+
+def dictionary_exact(rows):
+    """Resolve public numeric parent chains; never select a region/area as a settlement."""
+    require(isinstance(rows,list) and 0 < len(rows) <= 200_000, "invalid full geo dictionary")
+    index = {}
+    zero_sentinel = False
+    for row in rows:
+        require(isinstance(row,dict), "invalid full geo row")
+        rid, name, kind, parent = (row.get(k) for k in ("GeoRegionId","GeoRegionName","GeoRegionType","ParentId"))
+        # 0 can denote the global/all-regions sentinel, never a settlement.
+        if type(rid) is int and rid == 0:
+            require(not zero_sentinel and (kind == "World" or _name(name) in {"все регионы","весь мир"}), "invalid global sentinel")
+            zero_sentinel = True
+            continue
+        require(type(rid) is int and rid > 0 and rid not in index and isinstance(name,str) and name.isprintable()
+                and isinstance(kind,str) and kind and (parent is None or type(parent) is int and parent >= 0), "invalid/duplicate geo dictionary row")
+        index[rid] = (name,kind,parent)
+    wanted = {_name(name) for name in GEO.values()}
+    matches = []
+    for rid,(name,kind,parent) in index.items():
+        if _name(name) not in wanted or kind not in SETTLEMENT_TYPES:
+            continue
+        seen={rid}
+        parents=[]
+        bash=False
+        country=False
+        while parent not in (0,None):
+            require(parent not in seen and parent in index and len(seen) <= 64, "unresolved or cyclic target geo ancestry")
+            seen.add(parent)
+            pname,pkind,parent=index[parent]
+            parents.append(pname)
+            if _name(pname) in PARENTS and pkind in REGION_TYPES:
+                bash=True
+            if bash and _name(pname)=="россия" and pkind=="Country":
+                country=True
+        if bash and country:
+            matches.append({"GeoRegionId":rid,"GeoRegionName":name,"ParentGeoRegionNames":{"Items":parents}})
+    return choose_regions(matches)
+
 
 
 def _day():
@@ -104,7 +147,8 @@ class ReadOnlyApi:
 
     def _read(self, service, method, params, *, principal=False):
         require((service == "clients" and method == "get") or
-                (service == "dictionaries" and method == "getGeoRegions"), "unsupported read")
+                (service == "dictionaries" and method == "getGeoRegions") or
+                (service == "dictionaries" and method == "get" and params == {"DictionaryNames":["GeoRegions"]}), "unsupported read")
         response = self.http.post(API_BASE + service, headers=headers(self.token, None if principal else self.login),
                                   json={"method": method, "params": params})
         data = response_json(response, required=response.is_success)
@@ -120,9 +164,18 @@ class ReadOnlyApi:
     def regions(self, criteria):
         result = self._read("dictionaries", "getGeoRegions", {"SelectionCriteria": criteria,
             "FieldNames": GEO_FIELDS, "Page": {"Limit": 50}})
+        # Observed real API: HTTP 200 / result:{} for ExactNames. This is an
+        # empty lookup, not proof of missing geography and not a malformed list.
+        if result == {}:
+            return [],False
         rows = result.get("GeoRegions")
         require(isinstance(rows, list), "invalid geography response")
         return rows, "LimitedBy" in result
+
+    def full_regions(self):
+        result = self._read("dictionaries", "get", {"DictionaryNames":["GeoRegions"]})
+        require("LimitedBy" not in result and isinstance(result.get("GeoRegions"),list), "invalid full geo response")
+        return result["GeoRegions"]
 
 
 def discover_binding(api, *, org_id, account_id, client_id, account_login, route, as_of):
@@ -141,23 +194,24 @@ def discover_binding(api, *, org_id, account_id, client_id, account_login, route
                  client.get("Type") in {"CLIENT", "SUBCLIENT"} and
                  (types == "UNIFIED_CAMPAIGN" or (isinstance(types,list) and "UNIFIED_CAMPAIGN" in types)))
     exact, truncated = api.regions({"ExactNames": list(GEO.values())})
-    require(not truncated, "exact regions incomplete")
-    geo = choose_regions(exact)
-    # Fuzzy names are suggestions only, never auto-selected or substituted.
-    for key, item in geo.items():
-        if item["state"] == "missing":
-            try:
-                rows, more = api.regions({"Name": GEO[key]})
-                candidates = {r["id"]:r for row in rows if (r := _record(row)) is not None}
-                item["candidates"] = sorted(candidates.values(), key=lambda r:r["id"])[:8]
-                item["candidate_incomplete"] = more or len(candidates) > 8
-            except (DraftRejected, ModuleError):
-                item["candidate_incomplete"] = True
+    exact_geo = choose_regions(exact)
+    geo = exact_geo
+    geo_source = "exact_names"
+    # The exact endpoint can return empty/partial success. The official full
+    # public dictionary is authoritative only after strict parent-chain checks.
+    if truncated or any(item["state"] != "confirmed" for item in exact_geo.values()):
+        geo = dictionary_exact(api.full_regions())
+        geo_source = "geo_dictionary"
+        for key, old in exact_geo.items():
+            if old["state"] == "confirmed":
+                new = geo[key]
+                require(new["state"] == "confirmed" and new["selected"]["id"] == old["selected"]["id"],
+                        "exact and full geo dictionary disagree")
     config = {"schema_version": 1, "project": "ecositi-uran", "observed_date": as_of.isoformat(),
               "organization_id": org_id, "account_id": account_id, "client_id": client_id, "route": route,
               "target_ready": ready, "edit_grant": check["edit_grant"], "role": check["role"],
               "currency_rub": check["currency_rub"], "not_archived": check["not_archived"], "write_verified": False,
-              **vat_details(client.get("VatRate")), "geo": geo}
+              **vat_details(client.get("VatRate")), "geo": geo,"geo_source":geo_source}
     config["binding_sha256"] = hashlib.sha256(_canonical(config)).hexdigest()
     return config
 
@@ -196,7 +250,7 @@ def public_status(config):
     geo_ready = all(config["geo"][key]["state"] == "confirmed" for key in PRIMARY)
     status = ("partial" if not config["target_ready"] or config["vat_bps"] is None else
               "bound_readonly" if geo_ready else "geo_unresolved")
-    result = {"status": status, "geo_ready": geo_ready,
+    result = {"status": status, "geo_ready": geo_ready,"geo_source":config.get("geo_source","unknown"),
               "binding_sha_a": config["binding_sha256"][:32],"binding_sha_b": config["binding_sha256"][32:],
               "route": config["route"], "edit_grant": config["edit_grant"], "role": config["role"],
               "currency_rub": config["currency_rub"], "not_archived": config["not_archived"],
@@ -225,10 +279,9 @@ def bind_inputs(source_raw, matrix_raw, config, selection, image_hashes, *, as_o
     require(isinstance(config,dict) and config.get("schema_version") == 1 and config.get("project") == "ecositi-uran" and
             config.get("target_ready") is True and config.get("vat_status") == "percent" and config.get("observed_date") == as_of.isoformat(), "binding not ready or stale")
     require(hashlib.sha256(_canonical({k:v for k,v in config.items() if k != "binding_sha256"})).hexdigest() == config.get("binding_sha256"), "binding content changed")
-    require(all(config["geo"][key]["state"] == "confirmed" for key in PRIMARY), "geo_unresolved")
     required = {"binding_sha256","package_sha256","matrix_sha256","project_id","group_regions","landing_urls",
                 "landing_host","start_date","negative_phrases"}
-    require(isinstance(selection,dict) and set(selection) == required and selection["binding_sha256"] == config["binding_sha256"] and
+    require(isinstance(selection,dict) and set(selection) in (required,required|{"geo_subset"}) and selection["binding_sha256"] == config["binding_sha256"] and
             selection["package_sha256"] == hashlib.sha256(source_raw).hexdigest() and selection["matrix_sha256"] == hashlib.sha256(matrix_raw).hexdigest(), "selection/source mismatch")
     source = load_package(source_raw)
     require((source.organization_id,source.account_id) == (900001,900002), "source is not the expected placeholder package")
@@ -248,10 +301,26 @@ def bind_inputs(source_raw, matrix_raw, config, selection, image_hashes, *, as_o
             isinstance(selection["landing_urls"],dict) and set(selection["landing_urls"]) == landings, "every group/landing needs explicit selection")
     chosen_groups = selection["group_regions"]
     require(all(isinstance(v,list) and all(isinstance(n,str) for n in v) for v in chosen_groups.values()), "invalid group regions")
-    required_names = {config["geo"][key]["selected"]["name"] for key in PRIMARY}
     common = set(next(iter(chosen_groups.values())))
-    require(required_names <= common <= set(names) and all(set(v) == common for v in chosen_groups.values()),
-            "all pilot groups must use same confirmed Ufa and settlements")
+    subset = selection.get("geo_subset")
+    if subset is None:
+        require(all(config["geo"][key]["state"] == "confirmed" for key in PRIMARY), "geo_unresolved")
+        required_names = {config["geo"][key]["selected"]["name"] for key in PRIMARY}
+        require(required_names <= common <= set(names),"all primary geo required")
+    else:
+        require(isinstance(subset,dict) and set(subset)=={"selected_names","excluded_primary_names","confirm_exclusions"}
+                and subset["confirm_exclusions"]==SUBSET_CONFIRM,"separate explicit geo exclusion approval required")
+        chosen_names, exclusions = subset["selected_names"],subset["excluded_primary_names"]
+        require(isinstance(chosen_names,list) and isinstance(exclusions,list) and
+                all(isinstance(n,str) for n in chosen_names+exclusions) and len(set(chosen_names))==len(chosen_names)
+                and len(set(exclusions))==len(exclusions) and bool(common) and set(chosen_names)==common <= set(names),
+                "subset must exactly match confirmed chosen names")
+        included_primary={GEO[key] for key in PRIMARY if config["geo"][key]["state"]=="confirmed" and
+                          config["geo"][key]["selected"]["name"] in common}
+        required_excluded={GEO[key] for key in PRIMARY}-included_primary
+        require(bool(included_primary) and bool(required_excluded) and set(exclusions)==required_excluded,
+                "explicitly approve every excluded primary geography")
+    require(all(set(v)==common for v in chosen_groups.values()),"all pilot groups must use same approved geography")
     selected = {}
     for campaign in data["campaigns"]:
         for group in campaign["groups"]:
@@ -332,8 +401,14 @@ def main(argv=None):
         _write_new(out/"bound-package.json",package.model_dump(mode="json"))
         _write_new(out/"bound-supplement.json",supplement)
         _write_new(out/"bound-plan.json",plan)
+        subset=selection.get("geo_subset")
+        _write_new(out/"bound-geo-scope.json", {"mode":"subset" if subset else "all_primary",
+            "selected":sorted(supplement["region_names"].values()),
+            "excluded_primary":subset["excluded_primary_names"] if subset else [],
+            "scope_approval":subset["confirm_exclusions"] if subset else None,
+            "plan_sha256":plan["plan_sha256"]})
         result=register(package,policy,matrix,project_id=matrix.project_id,client_id=config["client_id"],registry_path=out/FILENAME)
-        print(json.dumps({"status":"review_ready","plan_sha_a":plan["plan_sha256"][:32],"plan_sha_b":plan["plan_sha256"][32:],"registry_status":result["status"],
+        print(json.dumps({"status":"review_ready_subset" if subset else "review_ready","plan_sha_a":plan["plan_sha256"][:32],"plan_sha_b":plan["plan_sha256"][32:],"registry_status":result["status"],
                           "entities":result["entities"],"hypotheses":result["hypotheses"],"remote_calls":0,"write_verified":False}))
         return 0
     except DraftRejected as exc:

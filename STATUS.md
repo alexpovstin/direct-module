@@ -337,3 +337,19 @@ sidecar и хеш review, без API. 8 целевых синтетически�
 штатная проверка/CI фиксируются отдельно. Реальная discovery/bind на этой
 ревизии не выполнена, работающая БД untouched. Apply не запускается.
 [Инструкция](docs/CAMPAIGN_BIND_ECOSITI.md).
+
+### 31.12.2026 · 17:53 Уфа · #14: реальная форма пустого geo lookup и fallback
+
+Предыдущий HEAD `285eaf0985cba13a7ae024e9bf3e076ed47a4e45`, CI 52966044803
+success Linux/Windows. Реальные read-only диагностики: локальные импорты,
+timezone, DB и target OK, HTTP200/API code 0; `getGeoRegions` exact вернул
+`result:{}` [receipt](https://github.com/alexpovstin/Cloud-Dispatcher/issues/12#issuecomment-8254399082).
+Не считать отсутствие данных отсутствием поселения. Пустой exact отличен
+от malformed; fallback к официальному `Dictionaries.get GeoRegions`,
+строгий ParentId→Башкортостан→Россия и допустимый тип населённого пункта,
+без подстановки широкого родителя. Отдельный owner-approved subset с
+полным списком исключённых и точной подтверждённой географией; обычный
+all-primary режим неизменен. 15 целевых mock tests (7 новых), exact
+штатный/CI отдельно в Issue #14. Прикладная проверка новой ревизии ещё
+не выполнена. Ни Local Agent, ни real API write, работающая БД untouched.
+[Инструкция](docs/CAMPAIGN_BIND_ECOSITI.md).

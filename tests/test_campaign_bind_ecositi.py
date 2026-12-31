@@ -8,9 +8,11 @@ import pytest
 
 from direct_module.campaign_bind_ecositi import (
     GEO,
+    SUBSET_CONFIRM,
     ReadOnlyApi,
     bind_inputs,
     choose_regions,
+    dictionary_exact,
     discover_binding,
     public_status,
     vat_details,
@@ -25,11 +27,29 @@ def row(rid,name,parent="Республика Башкортостан"):
     return {"GeoRegionId":rid,"GeoRegionName":name,"ParentGeoRegionNames":{"Items":["Россия",parent]}}
 
 
+def fullrow(rid,name,kind,parent):
+    return {"GeoRegionId":rid,"GeoRegionName":name,"GeoRegionType":kind,"ParentId":parent}
+
+
+def catalog(full=False):
+    rows=[fullrow(0,"Все регионы","World",None),fullrow(225,"Россия","Country",None),fullrow(111,"Республика Башкортостан","Region",225),
+          fullrow(222,"Вологодская область","Region",225),fullrow(901,"Район условный","District",111),
+          fullrow(172,"Уфа","City",111),fullrow(33333,"Нагаево","Village",901),
+          fullrow(44444,"Нагаево","Village",222),fullrow(55551,"Зинино","Village",172)]
+    if full:
+        rows += [fullrow(55553,"Шмидтово","Village",901),fullrow(55554,"Акбердино","Rural settlement",901)]
+    else:
+        rows += [fullrow(55552,"Зинино","Village",901),fullrow(991,"Шмидтово","District",111)]
+    return rows
+
+
 class Fake:
     def __init__(self):
         self.calls=[]
         self.raw_vat=22
         self.full=False
+        self.empty=False
+        self.malformed=False
     def reply(self, request):
         body=json.loads(request.content)
         service=request.url.path.rsplit("/",1)[1]
@@ -39,6 +59,9 @@ class Fake:
             result={"Clients":[{"ClientId":789,"Login":"fictional","Currency":"RUB","Archived":"NO","Type":"CLIENT",
                     "VatRate":self.raw_vat,"ForbiddenPlatform":"NONE","AvailableCampaignTypes":["UNIFIED_CAMPAIGN"],
                     "Grants":[{"Privilege":"EDIT_CAMPAIGNS","Value":"YES"}],"Representatives":[{"Login":"fictional","Role":"DELEGATE"}]}]}
+        elif body["method"]=="get":
+            assert body["params"]=={"DictionaryNames":["GeoRegions"]}
+            result={"GeoRegions":catalog(self.full)}
         else:
             criteria=body["params"]["SelectionCriteria"]
             if "ExactNames" in criteria:
@@ -48,7 +71,11 @@ class Fake:
                 if self.full:
                     result={"GeoRegions":[row(172,"Уфа"),row(33333,"Нагаево"),row(55551,"Зинино"),row(55553,"Шмидтово"),row(55554,"Акбердино")] }
             else:
-                result={"GeoRegions":[row(999,"Похожее название"),row(10999,"Не Башкортостан","Московская область")]}
+                raise AssertionError("no fuzzy fallback")
+            if self.empty:
+                result={}
+            if self.malformed:
+                result={"GeoRegions":{}}
         return httpx.Response(200,json={"result":result})
 
 
@@ -66,10 +93,11 @@ def test_readonly_exact_and_ambiguous_no_private_ids():
     assert report["status"]=="geo_unresolved" and report["vat_bps"]==2200 and report["ufa_id"]==172
     assert report["nagaevo_id"]==33333 and report["zinino_id"]==0 and report["shmidtovo_id"]==0
     assert c["geo"]["zinino"]["state"]=="ambiguous"
-    assert c["geo"]["shmidtovo"]["candidates"]==[{"id":999,"name":"Похожее название","parents":["Россия","Республика Башкортостан"]}]
+    assert c["geo"]["shmidtovo"]["candidates"]==[]  # District deliberately excluded
     output=json.dumps(report)
     assert all(x not in output for x in ("organization_id","account_id","client_id","fictional","789","456","123"))
-    assert len(fake.calls)==5  # target, exact, 3 missing names
+    assert len(fake.calls)==3  # target, exact, public full dictionary
+    assert c["geo_source"]=="geo_dictionary"
 
 
 def test_geo_refuses_wrong_parent_or_missing_parent():
@@ -132,3 +160,72 @@ def test_bind_fails_closed(problem):
         as_of=date(2027,1,1)
     with pytest.raises(DraftRejected):
         bind_inputs(source,matrix,c,selection,images,as_of=as_of)
+
+
+def test_empty_exact_is_not_absence_and_uses_full_dictionary():
+    fake=Fake()
+    fake.empty=True
+    fake.full=True
+    c=config(fake)
+    assert public_status(c)["status"]=="bound_readonly"
+    assert c["geo"]["ufa"]["selected"]["id"]==172
+    assert c["geo"]["nagaevo"]["selected"]["parents"]==["Район условный","Республика Башкортостан","Россия"]
+    assert len(fake.calls)==3
+
+
+def test_malformed_exact_not_treated_as_empty():
+    fake=Fake()
+    fake.malformed=True
+    with pytest.raises(DraftRejected):
+        config(fake)
+    assert len(fake.calls)==2
+
+
+@pytest.mark.parametrize("problem",["duplicate","missing_parent","cycle"])
+def test_full_dictionary_rejects_malformed_ancestry(problem):
+    rows=catalog()
+    if problem=="duplicate":
+        rows.append(rows[0].copy())
+    elif problem=="missing_parent":
+        next(r for r in rows if r["GeoRegionId"]==172)["ParentId"]=999999
+    else:
+        next(r for r in rows if r["GeoRegionId"]==172)["ParentId"]=172
+    with pytest.raises(DraftRejected):
+        dictionary_exact(rows)
+
+
+def test_owner_subset_is_explicit_and_never_uses_broad_or_ambiguous_names():
+    source,matrix,_,selection,images=fixtures()
+    c=config()
+    selection["binding_sha256"]=c["binding_sha256"]
+    chosen=["Уфа","Нагаево"]
+    selection["group_regions"]={k:chosen.copy() for k in selection["group_regions"]}
+    with pytest.raises(DraftRejected):
+        bind_inputs(source,matrix,c,selection,images,as_of=DATE)
+    selection["geo_subset"]={"selected_names":chosen,"excluded_primary_names":["Зинино","Шмидтово","Акбердино"],"confirm_exclusions":SUBSET_CONFIRM}
+    package,_,_,supplement,plan=bind_inputs(source,matrix,c,selection,images,as_of=DATE)
+    assert package.campaigns[0].groups[0].region_ids==[172,33333] and set(supplement["region_names"])=={"172","33333"}
+    assert plan["remote_calls"]==0
+    selection["geo_subset"]["excluded_primary_names"]=["Зинино"]
+    with pytest.raises(DraftRejected):
+        bind_inputs(source,matrix,c,selection,images,as_of=DATE)
+    selection["geo_subset"]["excluded_primary_names"]=["Зинино","Шмидтово","Акбердино"]
+    selection["geo_subset"]["selected_names"]=["Уфа","Республика Башкортостан"]
+    with pytest.raises(DraftRejected):
+        bind_inputs(source,matrix,c,selection,images,as_of=DATE)
+
+
+def test_exact_and_full_disagreement_blocks():
+    fake=Fake()
+    def conflicting(request):
+        ans=fake.reply(request)
+        body=json.loads(request.content)
+        if body["params"]=={"DictionaryNames":["GeoRegions"]}:
+            rows=ans.json()["result"]["GeoRegions"]
+            next(r for r in rows if r["GeoRegionId"]==172)["GeoRegionId"]=173
+            next(r for r in rows if r["GeoRegionId"]==55551)["ParentId"]=173
+            return httpx.Response(200,json={"result":{"GeoRegions":rows}})
+        return ans
+    with httpx.Client(transport=httpx.MockTransport(conflicting)) as client,pytest.raises(DraftRejected):
+        discover_binding(ReadOnlyApi(client,"fake",None),org_id=123,account_id=456,client_id=789,
+                         account_login="fictional",route="own",as_of=DATE)
