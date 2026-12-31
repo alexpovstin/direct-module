@@ -120,4 +120,3 @@ def test_transport_exact_get_only():
             api.get("unknown",{"SelectionCriteria":{"Ids":IDS}})
     assert len(seen)==1
 
-Found 1 error (1 fixed, 0 remaining).
