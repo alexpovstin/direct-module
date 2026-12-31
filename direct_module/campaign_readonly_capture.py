@@ -2,7 +2,9 @@
 import argparse
 import hashlib
 import json
+import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -29,6 +31,9 @@ SERVICES = {"clients":"Clients","campaigns":"Campaigns","adgroups":"AdGroups","k
             "adextensions":"AdExtensions","adimages":"AdImages","creatives":"Creatives"}
 LIMIT = 100
 MAX_BYTES = 10_000_000
+MAX_RAW_TOTAL = 30_000_000
+MAX_CALLS = 20
+EXPECTED_CORE_COUNTS = (5, 37, 5)
 
 
 def pos(x):
@@ -43,24 +48,98 @@ class UnsupportedService(DraftRejected):
     """Explicit unknown method, never used for auth/timeout/invalid payload."""
 
 
-class ReadApi:
-    synthetic = False
+class MissingCollection(DraftRejected):
+    """Expected documented collection key was absent; not proof of no rows."""
 
-    def __init__(self, http, token, login):
+
+class RawJournalFailure(DraftRejected):
+    """Evidence write failed; forbid a normalized report even on optional read."""
+
+
+class RawJournal:
+    """Exclusive local directory, raw response bytes persisted before JSON parsing."""
+
+    def __init__(self,path):
+        self.path=Path(path)
+        require(not self.path.exists() and not self.path.is_symlink() and self.path.parent.is_dir(),
+                "fresh raw journal directory required")
+        self.path.mkdir(exist_ok=False)
+        self.calls=0
+        self.total=0
+
+    @staticmethod
+    def write(path,data):
+        with path.open("xb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+    def preserve(self,service,params,status,content):
+        require(service in SERVICES and type(status) is int and isinstance(content,bytes),"invalid journal input")
+        require(self.calls<MAX_CALLS,"raw call cap reached")
+        self.calls+=1
+        stem=f"{self.calls:03d}-{service}"
+        allowed=min(MAX_BYTES,MAX_RAW_TOTAL-self.total)
+        saved=content[:max(0,allowed)]
+        # Never store authorization headers, login argument, credentials or arbitrary URL.
+        # Scope and exact request parameters are sensitive and remain local.
+        self.write(self.path/(stem+".response.bin"),saved)
+        self.total+=len(saved)
+        meta={"schema_version":1,"sequence":self.calls,"service":service,"method":"get",
+              "requested_at_capture_utc":datetime.now(UTC).isoformat(),"params":params,
+              "http_status":status,"content_bytes":len(content),"saved_bytes":len(saved),
+              "response_sha256":hashlib.sha256(content).hexdigest(),
+              "saved_sha256":hashlib.sha256(saved).hexdigest(),"truncated":len(saved)!=len(content)}
+        self.write(self.path/(stem+".meta.json"),encode(meta))
+        require(not meta["truncated"],"raw response size cap reached")
+
+
+class ReadApi:
+    def __init__(self, http, token, login, *, journal=None, campaign_ids=None):
         self.transport, self.token, self.login = YandexTransport(http), token, login
+        self.journal=journal
+        self.synthetic=journal is None
+        self.campaign_ids=campaign_ids
+        self.calls=0
+        self.blocked=False
 
     def get(self, service, params):
         require(service in SERVICES and isinstance(params, dict), "unapproved read endpoint")
+        require(not self.blocked and self.calls<MAX_CALLS,"read scope or call cap blocked")
         if service != "clients":
             criteria = params.get("SelectionCriteria")
-            require(isinstance(criteria, dict) and any(isinstance(v,list) and v for v in criteria.values()),
-                    "unbounded read rejected")
-        response = self.transport.post(API_BASE + service, headers=headers(self.token,self.login),
-                                       json={"method":"get","params":params})
+            selection={"campaigns":"Ids","adgroups":"CampaignIds","keywords":"CampaignIds","ads":"CampaignIds",
+                       "audiencetargets":"CampaignIds","sitelinks":"Ids","adextensions":"Ids",
+                       "adimages":"AdImageHashes","retargetinglists":"Ids","creatives":"Ids"}[service]
+            require(isinstance(criteria,dict) and set(criteria)=={selection}
+                    and isinstance(criteria[selection],list) and 0<len(criteria[selection])<=100,
+                    "unbounded or malformed read rejected")
+            if self.campaign_ids is not None and service in {"campaigns","adgroups","keywords","ads","audiencetargets"}:
+                require(criteria[selection]==self.campaign_ids,"unapproved campaign selection")
+        self.calls+=1
+        try:
+            response = self.transport.post(API_BASE + service, headers=headers(self.token,self.login),
+                                           json={"method":"get","params":params})
+        except ModuleError:
+            self.blocked=True
+            raise
+        if self.journal is not None:
+            try:
+                self.journal.preserve(service,params,response.status_code,response.content)
+            except Exception as exc:
+                self.blocked=True
+                raise RawJournalFailure("raw journal failed; stop") from exc
+        if not response.is_success and response.status_code in {401,403,429}:
+            self.blocked=True
         require(response.is_success, "HTTP read failed: " + service)
-        body = json.loads(response.content, object_pairs_hook=_reject_duplicate_json_keys)
+        try:
+            body = json.loads(response.content, object_pairs_hook=_reject_duplicate_json_keys)
+        except (ValueError,UnicodeError) as exc:
+            raise DraftRejected("malformed JSON from "+service) from exc
         error = body.get("error") if isinstance(body,dict) else None
         code = error.get("error_code") if isinstance(error,dict) else None
+        if code in {53,54,56,57,58,152,506,510,513,3228,8800}:
+            self.blocked=True
         if code == 55:
             raise UnsupportedService("unsupported read method: " + service)
         require(error is None and isinstance(body,dict) and isinstance(body.get("result"),dict),
@@ -94,6 +173,8 @@ def paged(api, service, params, key="Id"):
     out, seen, offset = [], set(), 0
     for _ in range(100):
         result = api.get(service, {**params,"Page":{"Limit":LIMIT,"Offset":offset}})
+        if isinstance(result,dict) and SERVICES[service] not in result:
+            raise MissingCollection(page_reason(service,result))
         rows = result.get(SERVICES[service]) if isinstance(result,dict) else None
         require(isinstance(rows,list) and len(rows) <= LIMIT, page_reason(service,result))
         for r in rows:
@@ -174,20 +255,43 @@ def refs(ads, field, kind):
     return sorted(result),known
 
 
+def safe_refs(ads,field,kind):
+    """Preserve valid independent references even if another ad lacks or corrupts a field."""
+    ids=set()
+    known=True
+    for ad in ads:
+        try:
+            values,complete=refs([ad],field,kind)
+        except DraftRejected:
+            known=False
+            continue
+        ids.update(values)
+        known=known and complete
+    return sorted(ids),known
+
+
 def optional(api, service, selection, ids, fields, known, extra=None, key="Id", paths=()):
     req = list(fields)+list(paths)
     if not ids:
-        return [],coverage([],req,status="not_applicable" if known else "unsupported",
-                           unsupported=() if known else req)
+        return ([] if known else None),coverage([],req,status="not_applicable" if known else "not_returned")
     try:
         rows = paged(api,service,{"SelectionCriteria":{selection:ids},"FieldNames":fields,**(extra or {})},key)
     except UnsupportedService:
-        return [],coverage([],req,status="unsupported",unsupported=req)
-    require(set(r[key] for r in rows) == set(ids),"linked entity incomplete or foreign")
-    return rows,coverage(rows,req,status="complete" if known else "unsupported")
+        return None,coverage([],req,status="unsupported",unsupported=req)
+    except MissingCollection:
+        return None,coverage([],req,status="not_returned")
+    except RawJournalFailure:
+        raise
+    except (DraftRejected,ModuleError):
+        return None,coverage([],req,status="unknown")
+    except Exception:
+        return None,coverage([],req,status="unknown")
+    if set(r[key] for r in rows)!=set(ids):
+        return None,coverage([],req,status="unknown")
+    return rows,coverage(rows,req,status="complete" if known else "not_returned")
 
 
-def capture(api, ids, target, expected_login):
+def capture(api, ids, target, expected_login, *, expected_counts=None, partial_optional=True):
     require(len(ids)==3 and len(set(ids))==3 and all(pos(x) for x in ids), "three unique campaign IDs required")
     require(set(target)=={"organization_id","account_id","client_id"} and all(pos(x) for x in target.values()),
             "invalid target")
@@ -221,16 +325,33 @@ def capture(api, ids, target, expected_login):
     linked(a,children)
     require(k and a and {r["AdGroupId"] for r in a}==set().union(*children.values()),
         "required children absent")
+    if expected_counts is not None:
+        require((len(g),len(k),len(a))==expected_counts,"observed core counts changed")
+    native=["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"]
     try:
         t = paged(api,"audiencetargets",{"SelectionCriteria":select,"FieldNames":TF})
-        target_coverage=coverage(t,TF,unsupported=["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"])
+        linked(t,children)
+        target_coverage=coverage(t,TF,unsupported=native)
     except UnsupportedService:
-        t=[]
-        target_coverage=coverage([],TF,status="unsupported",unsupported=TF+["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"])
-    linked(t,children)
-    link_ids, lk = refs(a,"SitelinkSetId","single")
-    x, xk = refs(a,"AdExtensions","callout")
-    i, ik = refs(a,"AdImages","image")
+        if not partial_optional:
+            raise
+        t=None
+        target_coverage=coverage([],TF,status="unsupported",unsupported=TF+native)
+    except MissingCollection:
+        if not partial_optional:
+            raise
+        t=None
+        target_coverage=coverage([],TF,status="not_returned",unsupported=native)
+    except RawJournalFailure:
+        raise
+    except (DraftRejected,ModuleError):
+        if not partial_optional:
+            raise
+        t=None
+        target_coverage=coverage([],TF,status="unknown",unsupported=native)
+    link_ids, lk = safe_refs(a,"SitelinkSetId","single")
+    x, xk = safe_refs(a,"AdExtensions","callout")
+    i, ik = safe_refs(a,"AdImages","image")
     links, lc = optional(api,"sitelinks","Ids",link_ids,LF,lk)
     calls, xc = optional(api,"adextensions","Ids",x,XF,xk,{"CalloutFieldNames":["CalloutText"]},paths=["Callout.CalloutText"])
     imgs, ic = optional(api,"adimages","AdImageHashes",i,IF,ik,key="AdImageHash")
@@ -244,22 +365,30 @@ def capture(api, ids, target, expected_login):
         v = ad["VideoExtensions"]
         if v is None:
             continue
-        require(isinstance(v,dict) and isinstance(v.get("Items"),list),"invalid video extensions")
+        if not isinstance(v,dict) or not isinstance(v.get("Items"),list):
+            vk=False
+            continue
         for item in v["Items"]:
-            require(isinstance(item,dict) and pos(item.get("CreativeId")),"invalid creative ID")
+            if not isinstance(item,dict) or not pos(item.get("CreativeId")):
+                vk=False
+                continue
             vids.add(item["CreativeId"])
     creative_fields = "Id Type Name PreviewUrl Width Height ThumbnailUrl Associated IsAdaptive".split()
     creatives, vc = optional(api,"creatives","Ids",sorted(vids),creative_fields,vk,
         extra={"VideoExtensionCreativeFieldNames":["Duration"]},paths=["VideoExtensionCreative.Duration"])
-    retids = sorted({r["RetargetingListId"] for r in t if pos(r.get("RetargetingListId"))})
+    retids = sorted({r["RetargetingListId"] for r in (t or []) if pos(r.get("RetargetingListId"))})
     retfields = "Id Type Name Description Rules IsAvailable Scope AvailableForTargetsInAdGroupTypes".split()
-    ret, _ = optional(api,"retargetinglists","Ids",retids,retfields,True)
+    ret, rc = optional(api,"retargetinglists","Ids",retids,retfields,t is not None and all(
+        "RetargetingListId" in row and (row["RetargetingListId"] is None or pos(row["RetargetingListId"])) for row in t))
     raw = {"campaigns":c,"adgroups":g,"keywords":k,"ads":a,"targeting":t,
-            "sitelinks":links,"callouts":calls,"adimages":imgs,"retargetinglists":ret,"creatives":creatives,"media_coverage":{"creatives":vc,
-            "advideos":{"status":"not_applicable" if vk and not vids else "unsupported",
+            "sitelinks":links,"callouts":calls,"adimages":imgs,"retargetinglists":ret,"creatives":creatives,"optional_coverage":{"retargetinglists":rc},"media_coverage":{"creatives":vc,
+            "advideos":{"status":"not_applicable" if vk and not vids else "unsupported" if vk else "not_returned",
             "reason":"Ads.get exposes CreativeId; no proven string media ID mapping"}}}
     raw_bytes = encode(raw)
-    report = {"schema_version":1,"source":"synthetic" if api.synthetic else "actual_api_readonly",
+    incomplete=any(cov["status"] not in {"complete","not_applicable"} for cov in
+                   (target_coverage,lc,xc,ic,vc,rc)) or not vk
+    report = {"schema_version":1,"source":"synthetic" if api.synthetic else
+        "actual_api_readonly_partial" if incomplete else "actual_api_readonly",
         "target":target,"campaigns":[{key:r[key] for key in BASE} for r in c],
         "services":{
             "campaigns":coverage(c,CF+["UnifiedCampaign."+f for f in UF]),
@@ -314,7 +443,7 @@ class DiagnosticApi:
 def diagnose(api,ids,target,expected_login):
     probe=DiagnosticApi(api)
     try:
-        capture(probe,ids,target,expected_login)
+        capture(probe,ids,target,expected_login,partial_optional=False)
         reason="minimum requests completed"
         ok=True
     except DraftRejected as exc:
@@ -334,7 +463,7 @@ def diagnose(api,ids,target,expected_login):
     return raw,report
 
 
-def local_capture(ids, *, diagnostic=False):
+def local_capture(ids, *, diagnostic=False, journal=None):
     from sqlalchemy.orm import Session
 
     from .catalog import require_grant, require_row
@@ -356,8 +485,11 @@ def local_capture(ids, *, diagnostic=False):
                     and account.route in {"own","agency"},"local target mismatch")
             connection=require_row(session,Connection,account.connection_id)
             token=EncryptedSecrets(settings.master_key).decrypt(connection.token_ciphertext)
-            api=ReadApi(http,token,None if account.route=="own" else account.login)
-            return (diagnose if diagnostic else capture)(api,ids,dict(organization_id=org_id,account_id=account_id,client_id=client_id),account.login)
+            require(journal is not None,"raw journal required for live read")
+            api=ReadApi(http,token,None if account.route=="own" else account.login,journal=journal,campaign_ids=ids)
+            target=dict(organization_id=org_id,account_id=account_id,client_id=client_id)
+            return diagnose(api,ids,target,account.login) if diagnostic else capture(
+                api,ids,target,account.login,expected_counts=EXPECTED_CORE_COUNTS)
     finally:
         engine.dispose()
 
@@ -368,13 +500,17 @@ def main(argv=None):
     p.add_argument("--capture-raw",type=Path,required=True)
     p.add_argument("--capture-report",type=Path,required=True)
     p.add_argument("--diagnose",action="store_true",help="minimal GET shape probe; never writer evidence")
+    p.add_argument("--raw-journal",type=Path,required=True,help="new local directory for raw API responses")
     args=p.parse_args(argv)
     try:
         raw_path,report_path=args.capture_raw,args.capture_report
         require(raw_path.parent.resolve()==report_path.parent.resolve() and raw_path.parent.is_dir()
                 and raw_path.resolve()!=report_path.resolve() and not any(p.exists() or p.is_symlink() for p in (raw_path,report_path)),
                 "fresh local staging paths required")
-        raw,report=local_capture(args.campaign_id,diagnostic=args.diagnose)
+        require(args.raw_journal.parent.resolve()==raw_path.parent.resolve() and
+                args.raw_journal.resolve() not in {raw_path.resolve(),report_path.resolve()},"journal must be beside outputs")
+        journal=RawJournal(args.raw_journal)
+        raw,report=local_capture(args.campaign_id,diagnostic=args.diagnose,journal=journal)
         with raw_path.open("xb") as f:
             f.write(raw)
         with report_path.open("xb") as f:
@@ -389,8 +525,10 @@ def main(argv=None):
                 "last_known_keys":"|".join(last.get("known_keys",[])),"last_extra_keys":last.get("extra_keys",0)}))
             return 0 if d["status"]=="complete" else 2
         payload=json.loads(raw)
-        print(json.dumps({"status":"captured_readonly","campaigns":len(payload["campaigns"]),
+        result=json.loads(report)
+        print(json.dumps({"status":"captured_readonly_partial" if result["source"]=="actual_api_readonly_partial" else "captured_readonly","campaigns":len(payload["campaigns"]),
             "groups":len(payload["adgroups"]),"keywords":len(payload["keywords"]),"ads":len(payload["ads"]),
+            "targeting":result["services"]["targeting"]["status"],"images":result["services"]["adimages"]["status"],
             "raw_sha_a":hashlib.sha256(raw).hexdigest()[:32],"raw_sha_b":hashlib.sha256(raw).hexdigest()[32:],
             "report_sha_a":hashlib.sha256(report).hexdigest()[:32],"report_sha_b":hashlib.sha256(report).hexdigest()[32:]}))
         return 0
