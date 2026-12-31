@@ -314,6 +314,16 @@ def test_campaign_mindmap_review(local_panel):
     page.locator("#fit").click()
     page.locator('[data-id="a-0-0-0-image"]').click()
     expect(page.locator("#detail")).to_be_visible()
+    assert page.evaluate("""() => {
+        const a=document.querySelector('[data-id="a-0-0-0-image"]').getBoundingClientRect();
+        const b=document.querySelector('#detail').getBoundingClientRect();
+        return b.right<=a.left || b.left>=a.right || b.bottom<=a.top || b.top>=a.bottom;
+    }""")
+    page.locator('[data-id="a-0-0-0-image"]').click()
+    expect(page.locator("#detail")).not_to_be_visible()
+    page.locator('[data-id="a-0-0-0-image"]').click()
+    expect(page.locator("#detail")).to_be_visible()
+    assert " L " in page.locator("#edges path").first.get_attribute("d")
     page.get_by_role("button", name="Форматы предпросмотра").click()
     expect(page.locator("#previewGallery")).to_be_visible()
     expect(page.locator(".preview-card")).to_have_count(9)
