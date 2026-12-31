@@ -22,10 +22,10 @@ RF = "Titles Texts Href DisplayDomain DisplayUrlPath AdImages SitelinkSetId Disp
 TF = "Id AdGroupId CampaignId RetargetingListId InterestId ContextBid StrategyPriority State".split()
 LF = ["Id", "Sitelinks"]
 XF = "Id Type Status StatusClarification Associated".split()
-IF = "AdImageHash Name Type Subtype Associated".split()
+IF = "AdImageHash OriginalUrl PreviewUrl Name Type Subtype Associated".split()
 SERVICES = {"clients":"Clients","campaigns":"Campaigns","adgroups":"AdGroups","keywords":"Keywords","ads":"Ads",
             "audiencetargets":"AudienceTargets","retargetinglists":"RetargetingLists","sitelinks":"SitelinksSets",
-            "adextensions":"AdExtensions","adimages":"AdImages"}
+            "adextensions":"AdExtensions","adimages":"AdImages","creatives":"Creatives"}
 LIMIT = 100
 MAX_BYTES = 10_000_000
 
@@ -52,10 +52,10 @@ class ReadApi:
                     "unbounded read rejected")
         response = self.transport.post(API_BASE + service, headers=headers(self.token,self.login),
                                        json={"method":"get","params":params})
-        require(response.is_success, "HTTP read failed")
+        require(response.is_success, "HTTP read failed: " + service)
         body = json.loads(response.content, object_pairs_hook=_reject_duplicate_json_keys)
         require(isinstance(body,dict) and "error" not in body and isinstance(body.get("result"),dict),
-                "API read failed")
+                "API read failed: " + service)
         return body["result"]
 
 
@@ -195,18 +195,18 @@ def capture(api, ids, target, expected_login):
     links, lc = optional(api,"sitelinks","Ids",l,LF,lk)
     calls, xc = optional(api,"adextensions","Ids",x,XF,xk,{"CalloutFieldNames":["CalloutText"]},paths=["Callout.CalloutText"])
     imgs, ic = optional(api,"adimages","AdImageHashes",i,IF,ik,key="AdImageHash")
-    retids = sorted({r["RetargetingListId"] for r in t if pos(r.get("RetargetingListId"))})
+    # VideoExtensions.get entries expose CreativeId (numeric), not necessarily AdVideos Id (string).\n    vids, vk = set(), True\n    for row in a:\n        ad = row.get("ResponsiveAd")\n        if not isinstance(ad,dict) or "VideoExtensions" not in ad:\n            vk = False\n            continue\n        v = ad["VideoExtensions"]\n        if v is None:\n            continue\n        require(isinstance(v,dict) and isinstance(v.get("Items"),list),"invalid video extensions")\n        for item in v["Items"]:\n            require(isinstance(item,dict) and pos(item.get("CreativeId")),"invalid creative ID")\n            vids.add(item["CreativeId"])\n    creative_fields = "Id Type Name PreviewUrl Width Height ThumbnailUrl Associated IsAdaptive".split()\n    creatives, vc = optional(api,"creatives","Ids",sorted(vids),creative_fields,vk,\n        extra={"VideoExtensionCreativeFieldNames":["Duration"]},paths=["VideoExtensionCreative.Duration"])\n    retids = sorted({r["RetargetingListId"] for r in t if pos(r.get("RetargetingListId"))})
     retfields = "Id Type Name Description Rules IsAvailable Scope AvailableForTargetsInAdGroupTypes".split()
     ret, _ = optional(api,"retargetinglists","Ids",retids,retfields,True)
     raw = {"campaigns":c,"adgroups":g,"keywords":k,"ads":a,"targeting":t,
-            "sitelinks":links,"callouts":calls,"adimages":imgs,"retargetinglists":ret}
+            "sitelinks":links,"callouts":calls,"adimages":imgs,"retargetinglists":ret,"creatives":creatives,"media_coverage":{"creatives":vc,\n            "advideos":{"status":"not_applicable" if vk and not vids else "unsupported",\n            "reason":"Ads.get exposes CreativeId; no proven string media ID mapping"}}}
     raw_bytes = encode(raw)
     report = {"schema_version":1,"source":"synthetic" if api.synthetic else "actual_api_readonly",
         "target":target,"campaigns":[{key:r[key] for key in BASE} for r in c],
         "services":{
             "campaigns":coverage(c,CF+["UnifiedCampaign."+f for f in UF]),
             "adgroups":coverage(g,GF+["UnifiedAdGroup.OfferRetargeting"]),
-            "keywords":coverage(k,KF+["AutotargetingCategories.Categories","AutotargetingCategories.BrandOptions"]),
+            "keywords":coverage(k,KF+["AutotargetingSettings.Categories","AutotargetingSettings.BrandOptions"]),
             "ads":coverage(a,AF+["ResponsiveAd."+f for f in RF]),
             "targeting":coverage(t,TF,unsupported=["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"]),
             "sitelinks":lc,"callouts":xc,"adimages":ic},
