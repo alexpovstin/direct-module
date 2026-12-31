@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "package_id": "uran-synthetic-v1",
+  "mode": "preview_only",
+  "organization_id": 900001,
+  "account_id": 900002,
+  "currency": "RUB",
+  "vat_basis": "included",
+  "start_date": "2099-01-01",
+  "campaigns": [
+    {
+      "campaign_id": "search-ufa", "name": "ТЕСТ — поиск", "channel": "search",
+      "weekly_budget_gross_kopecks": 800000,
+      "groups": [{
+        "group_id": "search-intent", "name": "ТЕСТ — аренда", "region_ids": [900003],
+        "keywords": ["аренда парогенератора", "прогрев бетона зимой"],
+        "ads": [{
+          "ad_id": "search-01", "creative_id": "search-creative-01", "landing_id": "ufa-rent",
+          "landing_url": "https://example.invalid/ufa/",
+          "title": "Парогенератор в Уфе",
+          "text": "Выезд на объект с оператором. Уточните режим прогрева и стоимость аренды."
+        }]
+      }]
+    },
+    {
+      "campaign_id": "network-suburbs", "name": "ТЕСТ — РСЯ", "channel": "network",
+      "weekly_budget_gross_kopecks": 1200000,
+      "groups": [{
+        "group_id": "network-builders", "name": "ТЕСТ — зимняя стройка", "region_ids": [900004],
+        "keywords": ["строительство фундамента", "бетонные работы зимой"],
+        "ads": [{
+          "ad_id": "network-01", "creative_id": "network-creative-01", "landing_id": "nagaevo-rent",
+          "landing_url": "https://example.invalid/nagaevo/", "image_asset_id": "example-image",
+          "title": "Парогенератор в Нагаево",
+          "text": "Планируете бетонные работы в мороз? Подберите режим прогрева со специалистом."
+        }]
+      }]
+    }
+  ]
+}
