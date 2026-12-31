@@ -1,0 +1,4406 @@
+{
+  "schema_version": 1,
+  "locale": "ru-RU",
+  "generated_date": "2027-01-01",
+  "scope": "EPK public schema catalog; Direct API v501. No real account data.",
+  "sources": {
+    "ui": "https://yandex.ru/support/direct/ru/unified-performance-campaign/about",
+    "group_ui": "https://yandex.ru/support/direct/ru/unified-performance-campaign/create-group",
+    "geo_ui": "https://yandex.ru/support/direct/ru/efficiency/geotargeting",
+    "geo_points": "https://b2b.yandex.ru/adv/news/obnovlenie-targetinga-po-mestopolozheniyu-v-direkte",
+    "interests_ui": "https://m.yandex.ru/support/direct/ru/products-text-image-ads/user-profile",
+    "auto_ui": "https://yandex.ru/support/direct/ru/impression-criteria/autotargeting-upc",
+    "recommendations": "https://yandex.ru/support/direct/ru/campaigns/auto-recommendations",
+    "strategy_week": "https://yandex.ru/support/direct/ru/strategies/week-budget",
+    "comb_ui": "https://yandex.ru/support/direct/ru/unified-performance-campaign/create-comb-ad",
+    "campaign_get": "https://yandex.ru/dev/direct/doc/ru/campaigns/get",
+    "campaign_add": "https://yandex.ru/dev/direct/doc/ru/campaigns/add",
+    "campaign_update": "https://yandex.ru/dev/direct/doc/ru/campaigns/update",
+    "epk_get": "https://yandex.ru/dev/direct/doc/ru/campaigns/get-unified-campaign",
+    "epk_add": "https://yandex.ru/dev/direct/doc/ru/campaigns/add-unified-campaign",
+    "epk_update": "https://yandex.ru/dev/direct/doc/ru/campaigns/update-unified-campaign",
+    "group_get": "https://yandex.ru/dev/direct/doc/ru/adgroups/get",
+    "group_add": "https://yandex.ru/dev/direct/doc/ru/adgroups/add",
+    "group_update": "https://yandex.ru/dev/direct/doc/ru/adgroups/update",
+    "keyword_get": "https://yandex.ru/dev/direct/doc/ru/keywords/get",
+    "keyword_add": "https://yandex.ru/dev/direct/doc/ru/keywords/add",
+    "keyword_update": "https://yandex.ru/dev/direct/doc/ru/keywords/update",
+    "target_get": "https://yandex.ru/dev/direct/doc/ru/audiencetargets/get",
+    "target_add": "https://yandex.ru/dev/direct/doc/ru/audiencetargets/add",
+    "target_resume": "https://yandex.ru/dev/direct/doc/ru/audiencetargets/resume",
+    "segment_get": "https://yandex.ru/dev/direct/doc/ru/retargetinglists/get",
+    "segment_add": "https://yandex.ru/dev/direct/doc/ru/retargetinglists/add",
+    "segment_update": "https://yandex.ru/dev/direct/doc/ru/retargetinglists/update",
+    "modifier_get": "https://yandex.ru/dev/direct/doc/ru/bidmodifiers/get",
+    "modifier_add": "https://yandex.ru/dev/direct/doc/ru/bidmodifiers/add",
+    "modifier_set": "https://yandex.ru/dev/direct/doc/ru/bidmodifiers/set",
+    "modifier_types": "https://yandex.ru/dev/direct/doc/ru/objects/bidmodifier",
+    "ads_get": "https://yandex.ru/dev/direct/doc/ru/ads/get",
+    "ads_add": "https://yandex.ru/dev/direct/doc/ru/ads/add",
+    "ads_update": "https://yandex.ru/dev/direct/doc/ru/ads/update",
+    "images_get": "https://yandex.ru/dev/direct/doc/ru/adimages/get",
+    "creative_get": "https://yandex.ru/dev/direct/doc/ru/creatives/get",
+    "video_get": "https://yandex.ru/dev/direct/doc/ru/advideos/get",
+    "links_get": "https://yandex.ru/dev/direct/doc/ru/sitelinks/get",
+    "callout_get": "https://yandex.ru/dev/direct/doc/ru/adextensions/get",
+    "technical": "https://yandex.ru/support/direct/ru/moderation/technical-restrictions",
+    "epk_migration": "https://yandex.ru/dev/direct/doc/ru/unified-campaign-update",
+    "target_suspend": "https://yandex.ru/dev/direct/doc/ru/audiencetargets/suspend"
+  },
+  "states": {
+    "filled": "Поле возвращено и имеет подтверждённое непустое значение, не обязательно активные показы.",
+    "empty": "Явный пустой массив/пустая строка либо null с документированной семантикой «нет значения». Не выводить из отсутствующего ключа.",
+    "disabled": "Явное OFF/NO/SERVING_OFF либо подтверждённое выключенное поле; отсутствие записи не равно выключено.",
+    "unknown": "Нет проверенного значения, ключ отсутствует, ошибка, неполный снимок или не установлен API путь. Не выдавать за empty.",
+    "unsupported": "Чтение/запись не доступны через документированный API для этого поля/формата. Может существовать manual observation.",
+    "active": "Только состояние объекта (campaign/group/criterion) или явный флаг; отдельно от filled и модерации, не доказательство открутки.",
+    "not_applicable": "Поле не применимо к подтвержденному типу/каналу, не равно отключено."
+  },
+  "snapshot_contract": {
+    "catalog_value": null,
+    "actual_status": "unknown",
+    "source_enum": [
+      "actual_api_readonly",
+      "manual",
+      "planned",
+      "synthetic"
+    ],
+    "observed_at": "ISO-8601 or null",
+    "value_presence": [
+      "present",
+      "explicit_null",
+      "explicit_empty",
+      "missing",
+      "unsupported",
+      "not_requested",
+      "error"
+    ],
+    "status_axis": [
+      "DRAFT",
+      "ACCEPTED",
+      "MODERATION",
+      "REJECTED",
+      "UNKNOWN"
+    ],
+    "state_axis": [
+      "OFF",
+      "ON",
+      "SUSPENDED",
+      "ARCHIVED",
+      "ENDED",
+      "UNKNOWN"
+    ],
+    "read_only_view": true,
+    "filter_rules": [
+      "filled/empty/disabled/unknown/unsupported независимы от read_support/write_support",
+      "По умолчанию показывать только заполненное/активное; неизвестные и неподдержанные отдельной категорией, не скрывать предупреждение.",
+      "Данные ручного наблюдения и план всегда маркированы; synthetic не может стать фактом.",
+      "Кампания DRAFT/OFF не является активной даже при заполненных таргетингах; ON не доказывает показы.",
+      "Публичные пути API — не разрешение записи; реальные операции требуют отдельного согласия, точного аккаунта и проверки.",
+      "not_exposed means no equivalent path found in reviewed public contract, not claim that private/internal API cannot represent it.",
+      "The PR19 importer requests only a subset and currently has unverified actual response; catalog is not proof of implementation."
+    ]
+  },
+  "logical_rules": {
+    "search": "segment A OR segment B, together with keywords OR autotarget by AND; geo exclusions/other limits still apply",
+    "network": "segments OR other positive conditions; exact geography remains separate; no implicit AND",
+    "manual_modes": [
+      "Живущие",
+      "Работающие",
+      "Регулярно бывающие",
+      "Находящиеся сейчас"
+    ],
+    "native_geo": "not_exposed in the reviewed public AdGroups contract"
+  },
+  "parameters": [
+    {
+      "id": "campaign.state",
+      "label_ru": "Состояние кампании",
+      "level": "campaign",
+      "section": "lifecycle",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "State"
+            ]
+          },
+          "result_path": "result.Campaigns[].State"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "lifecycle_not_field_status",
+      "notes_ru": "OFF/ON/SUSPENDED и др.; не путать со статусом модерации; ON не доказательство показов.",
+      "sources": [
+        "campaign_get"
+      ]
+    },
+    {
+      "id": "campaign.status",
+      "label_ru": "Статус модерации кампании",
+      "level": "campaign",
+      "section": "lifecycle",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Status"
+            ]
+          },
+          "result_path": "result.Campaigns[].Status"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "moderation_not_field_status",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get"
+      ]
+    },
+    {
+      "id": "campaign.name",
+      "label_ru": "Название кампании",
+      "level": "campaign",
+      "section": "lifecycle",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Name"
+            ]
+          },
+          "result_path": "result.Campaigns[].Name"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].Name"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].Name"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.type",
+      "label_ru": "Тип кампании",
+      "level": "campaign",
+      "section": "lifecycle",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Type"
+            ]
+          },
+          "result_path": "result.Campaigns[].Type"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "UNIFIED_CAMPAIGN — ЕПК.",
+      "sources": [
+        "campaign_get"
+      ]
+    },
+    {
+      "id": "campaign.date.start",
+      "label_ru": "Дата начала показов",
+      "level": "campaign",
+      "section": "schedule",
+      "type": "date",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "StartDate"
+            ]
+          },
+          "result_path": "result.Campaigns[].StartDate"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].StartDate"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].StartDate"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Дата по МСК; старт только при выполненных условиях показа.",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.date.end",
+      "label_ru": "Дата окончания показов",
+      "level": "campaign",
+      "section": "schedule",
+      "type": "date",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "EndDate"
+            ]
+          },
+          "result_path": "result.Campaigns[].EndDate"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].EndDate"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].EndDate"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.timezone",
+      "label_ru": "Часовой пояс расписания",
+      "level": "campaign",
+      "section": "schedule",
+      "type": "timezone",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "TimeZone"
+            ]
+          },
+          "result_path": "result.Campaigns[].TimeZone"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].TimeZone"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].TimeZone"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.schedule",
+      "label_ru": "Временной таргетинг",
+      "level": "campaign",
+      "section": "schedule",
+      "type": "list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "TimeTargeting"
+            ]
+          },
+          "result_path": "result.Campaigns[].TimeTargeting.Schedule.Items"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].TimeTargeting.Schedule.Items"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].TimeTargeting.Schedule.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Расписание и почасовые коэффициенты; не равно расписанию мониторинга контракта.",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.holiday",
+      "label_ru": "Праздничные дни",
+      "level": "campaign",
+      "section": "schedule",
+      "type": "object",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "TimeTargeting"
+            ]
+          },
+          "result_path": "result.Campaigns[].TimeTargeting.HolidaysSchedule"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].TimeTargeting.HolidaysSchedule"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].TimeTargeting.HolidaysSchedule"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.weekends",
+      "label_ru": "Учитывать рабочие выходные",
+      "level": "campaign",
+      "section": "schedule",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "TimeTargeting"
+            ]
+          },
+          "result_path": "result.Campaigns[].TimeTargeting.ConsiderWorkingWeekends"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].TimeTargeting.ConsiderWorkingWeekends"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].TimeTargeting.ConsiderWorkingWeekends"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.strategy.search",
+      "label_ru": "Стратегия показов на Поиске",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "enum",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.BiddingStrategyType"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.BiddingStrategyType"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.BiddingStrategyType"
+        }
+      },
+      "state_rule": "serving_off_disabled",
+      "notes_ru": "",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.strategy.network",
+      "label_ru": "Стратегия показов в сетях",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "enum",
+      "channels": [
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.BiddingStrategyType"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.BiddingStrategyType"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.BiddingStrategyType"
+        }
+      },
+      "state_rule": "serving_off_disabled",
+      "notes_ru": "",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.search.placement.searchresults",
+      "label_ru": "Поисковая выдача",
+      "level": "campaign",
+      "section": "placements",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.SearchResults",
+          "additional_selector": {
+            "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": [
+              "SearchResults"
+            ]
+          }
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.SearchResults"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.SearchResults"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Разрешено актуальной структурой, применимость зависит от стратегии.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.search.placement.productgallery",
+      "label_ru": "Товарная галерея",
+      "level": "campaign",
+      "section": "placements",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.ProductGallery",
+          "additional_selector": {
+            "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": [
+              "ProductGallery"
+            ]
+          }
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.ProductGallery"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.ProductGallery"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Разрешено актуальной структурой, применимость зависит от стратегии.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.search.placement.dynamicplaces",
+      "label_ru": "Динамические места на Поиске",
+      "level": "campaign",
+      "section": "placements",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.DynamicPlaces",
+          "additional_selector": {
+            "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": [
+              "DynamicPlaces"
+            ]
+          }
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.DynamicPlaces"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.DynamicPlaces"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "При создании официальная справка указывает зависимость от SearchResults; отдельное управление может быть ограничено. Не считать свободной независимой записью.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.search.placement.maps",
+      "label_ru": "Карты",
+      "level": "campaign",
+      "section": "placements",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.Maps",
+          "additional_selector": {
+            "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": [
+              "Maps"
+            ]
+          }
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.Maps"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.Maps"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Разрешено актуальной структурой, применимость зависит от стратегии.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.search.placement.searchorganizationlist",
+      "label_ru": "Список организаций в выдаче",
+      "level": "campaign",
+      "section": "placements",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.SearchOrganizationList",
+          "additional_selector": {
+            "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": [
+              "SearchOrganizationList"
+            ]
+          }
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.SearchOrganizationList"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.PlacementTypes.SearchOrganizationList"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Разрешено актуальной структурой, применимость зависит от стратегии.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.network.placements",
+      "label_ru": "Места показов в сетях",
+      "level": "campaign",
+      "section": "placements",
+      "type": "object",
+      "channels": [
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.PlacementTypes"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.PlacementTypes"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.PlacementTypes"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Типы мест зависят от стратегии; отображать фактическую структуру, не угадывать состав.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.strategy.budget",
+      "label_ru": "Недельный бюджет / бюджет на период",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "object",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Структуры зависят от BiddingStrategyType; WbMaximumClicks.WeeklySpendLimit и CustomPeriodBudget.SpendLimit в микровалюте. DailyBudget устарел.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update",
+        "strategy_week"
+      ]
+    },
+    {
+      "id": "campaign.strategy.package",
+      "label_ru": "Пакетная стратегия",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "object",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "PackageBiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.PackageBiddingStrategy"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.PackageBiddingStrategy"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.PackageBiddingStrategy"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Привязка стратегии влияет на допустимость отдельных полей.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.strategy.rollover",
+      "label_ru": "Перенос неиспользованного бюджета",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "micromoney",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "WeeklyBudgetRollover"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.WeeklyBudgetRollover"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Фактический перенесенный остаток; не отдельный лимит.",
+      "sources": [
+        "epk_get"
+      ]
+    },
+    {
+      "id": "campaign.negative",
+      "label_ru": "Минус-фразы кампании",
+      "level": "campaign",
+      "section": "exclusions",
+      "type": "string_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "NegativeKeywords"
+            ]
+          },
+          "result_path": "result.Campaigns[].NegativeKeywords.Items"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].NegativeKeywords.Items"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].NegativeKeywords.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.shared_negative",
+      "label_ru": "Наборы минус-фраз кампании",
+      "level": "campaign",
+      "section": "exclusions",
+      "type": "id_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "NegativeKeywordSharedSetIds"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.NegativeKeywordSharedSetIds.Items"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.NegativeKeywordSharedSetIds.Items"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.NegativeKeywordSharedSetIds.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Ссылки на наборы, не сами строки.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.blocked_ips",
+      "label_ru": "Исключённые IP",
+      "level": "campaign",
+      "section": "exclusions",
+      "type": "string_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "BlockedIps"
+            ]
+          },
+          "result_path": "result.Campaigns[].BlockedIps.Items"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].BlockedIps.Items"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].BlockedIps.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Не переносить IP в публичные снимки.",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.excluded_sites",
+      "label_ru": "Исключённые площадки",
+      "level": "campaign",
+      "section": "exclusions",
+      "type": "string_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "ExcludedSites"
+            ]
+          },
+          "result_path": "result.Campaigns[].ExcludedSites.Items"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].ExcludedSites.Items"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].ExcludedSites.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "campaign.counters",
+      "label_ru": "Счётчики Яндекс Метрики",
+      "level": "campaign",
+      "section": "measurement",
+      "type": "id_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "CounterIds"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.CounterIds.Items"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.CounterIds.Items"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.CounterIds.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.goals",
+      "label_ru": "Ключевые цели",
+      "level": "campaign",
+      "section": "measurement",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "PriorityGoals"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.PriorityGoals.Items"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.PriorityGoals.Items"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.PriorityGoals.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "GoalId и Value; не гарантирует факт лида.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.attribution",
+      "label_ru": "Модель атрибуции",
+      "level": "campaign",
+      "section": "measurement",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "AttributionModel"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.AttributionModel"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.AttributionModel"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.AttributionModel"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.tracking",
+      "label_ru": "Параметры URL",
+      "level": "campaign",
+      "section": "measurement",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "TrackingParams"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.TrackingParams"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.TrackingParams"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.TrackingParams"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.settings.add_metrica_tag",
+      "label_ru": "Автоматическая метка Метрики",
+      "level": "campaign",
+      "section": "settings",
+      "type": "option_yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "Settings"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.Settings",
+          "option": "ADD_METRICA_TAG"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        }
+      },
+      "state_rule": "option_yes_no",
+      "notes_ru": "Отобрать по Option=ADD_METRICA_TAG; Value YES/NO. Параметр не тождественен другой похожей галочке веб-интерфейса.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.settings.enable_site_monitoring",
+      "label_ru": "Мониторинг доступности сайта",
+      "level": "campaign",
+      "section": "settings",
+      "type": "option_yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "Settings"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.Settings",
+          "option": "ENABLE_SITE_MONITORING"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        }
+      },
+      "state_rule": "option_yes_no",
+      "notes_ru": "Отобрать по Option=ENABLE_SITE_MONITORING; Value YES/NO. Параметр не тождественен другой похожей галочке веб-интерфейса.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.settings.enable_company_info",
+      "label_ru": "Информация об организации",
+      "level": "campaign",
+      "section": "settings",
+      "type": "option_yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "Settings"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.Settings",
+          "option": "ENABLE_COMPANY_INFO"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        }
+      },
+      "state_rule": "option_yes_no",
+      "notes_ru": "Отобрать по Option=ENABLE_COMPANY_INFO; Value YES/NO. Параметр не тождественен другой похожей галочке веб-интерфейса.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.settings.campaign_exact_phrase_matching_enabled",
+      "label_ru": "Точное соответствие фраз",
+      "level": "campaign",
+      "section": "settings",
+      "type": "option_yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "Settings"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.Settings",
+          "option": "CAMPAIGN_EXACT_PHRASE_MATCHING_ENABLED"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        }
+      },
+      "state_rule": "option_yes_no",
+      "notes_ru": "Отобрать по Option=CAMPAIGN_EXACT_PHRASE_MATCHING_ENABLED; Value YES/NO. Параметр не тождественен другой похожей галочке веб-интерфейса.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.settings.alternative_texts_enabled",
+      "label_ru": "Альтернативные тексты",
+      "level": "campaign",
+      "section": "settings",
+      "type": "option_yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "Settings"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.Settings",
+          "option": "ALTERNATIVE_TEXTS_ENABLED"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.Settings"
+        }
+      },
+      "state_rule": "option_yes_no",
+      "notes_ru": "Отобрать по Option=ALTERNATIVE_TEXTS_ENABLED; Value YES/NO. Параметр не тождественен другой похожей галочке веб-интерфейса.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update"
+      ]
+    },
+    {
+      "id": "campaign.recommendations",
+      "label_ru": "Автоприменение рекомендаций",
+      "level": "campaign",
+      "section": "settings",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "В публичных Campaigns Settings нет подтверждённого отдельного пути для этой галочки. Не путать с ALTERNATIVE_TEXTS_ENABLED.",
+      "sources": [
+        "recommendations",
+        "epk_get"
+      ]
+    },
+    {
+      "id": "campaign.legacy.daily_budget",
+      "label_ru": "Дневной бюджет (устар.)",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "object",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "deprecated",
+      "write_support": "not_supported",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "DailyBudget"
+            ]
+          },
+          "result_path": "result.Campaigns[].DailyBudget"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "Официальные Campaigns.get/add/update описывают DailyBudget как устаревшую структуру. Не использовать для точного дневного плана.",
+      "sources": [
+        "campaign_get",
+        "campaign_add",
+        "campaign_update"
+      ]
+    },
+    {
+      "id": "group.name",
+      "label_ru": "Название группы",
+      "level": "group",
+      "section": "lifecycle",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Name"
+            ]
+          },
+          "result_path": "result.AdGroups[].Name"
+        },
+        "add": {
+          "service": "adgroups",
+          "method": "add",
+          "path": "params.AdGroups[].Name"
+        },
+        "update": {
+          "service": "adgroups",
+          "method": "update",
+          "path": "params.AdGroups[].Name"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "group_get",
+        "group_add",
+        "group_update"
+      ]
+    },
+    {
+      "id": "group.status",
+      "label_ru": "Статус группы",
+      "level": "group",
+      "section": "lifecycle",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Status"
+            ]
+          },
+          "result_path": "result.AdGroups[].Status"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "moderation_not_field_status",
+      "notes_ru": "",
+      "sources": [
+        "group_get"
+      ]
+    },
+    {
+      "id": "group.geo.regions",
+      "label_ru": "География: регионы/города",
+      "level": "group",
+      "section": "geo",
+      "type": "signed_id_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "RegionIds"
+            ]
+          },
+          "result_path": "result.AdGroups[].RegionIds"
+        },
+        "add": {
+          "service": "adgroups",
+          "method": "add",
+          "path": "params.AdGroups[].RegionIds"
+        },
+        "update": {
+          "service": "adgroups",
+          "method": "update",
+          "path": "params.AdGroups[].RegionIds"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "0 = все регионы; отрицательные ID — исключения. Не координаты и не доказательство проживания.",
+      "sources": [
+        "group_get",
+        "group_add",
+        "group_update",
+        "geo_ui",
+        "group_ui"
+      ]
+    },
+    {
+      "id": "group.geo.restricted",
+      "label_ru": "Регионы с ограничением показа",
+      "level": "group",
+      "section": "geo",
+      "type": "id_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "RestrictedRegionIds"
+            ]
+          },
+          "result_path": "result.AdGroups[].RestrictedRegionIds.Items"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "group_get"
+      ]
+    },
+    {
+      "id": "group.geo.native_points",
+      "label_ru": "География: область на карте",
+      "level": "group",
+      "section": "geo",
+      "type": "point_radius_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "Публичный AdGroups get/add/update не описывает API-пути точек и радиуса. Хранить отдельное ручное наблюдение; RegionIds это не заменяют.",
+      "sources": [
+        "geo_ui",
+        "geo_points",
+        "group_get",
+        "group_add",
+        "group_update"
+      ]
+    },
+    {
+      "id": "group.geo.native_mode",
+      "label_ru": "Тип аудитории области на карте",
+      "level": "group",
+      "section": "geo",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "Живущие, работающие, регулярно бывающие, находящиеся сейчас. HOME — условное внутреннее имя, НЕ документированный API enum.",
+      "sources": [
+        "geo_points",
+        "geo_ui",
+        "group_get"
+      ]
+    },
+    {
+      "id": "group.geo.expanded",
+      "label_ru": "Расширенная география / контекст региона",
+      "level": "group",
+      "section": "geo",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "Не подставлять старый ENABLE_AREA_OF_INTEREST_TARGETING: документация помечает устаревшим; текущий механизм требует проверки UI.",
+      "sources": [
+        "geo_ui",
+        "epk_migration"
+      ]
+    },
+    {
+      "id": "group.negative",
+      "label_ru": "Минус-фразы группы",
+      "level": "group",
+      "section": "exclusions",
+      "type": "string_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "NegativeKeywords"
+            ]
+          },
+          "result_path": "result.AdGroups[].NegativeKeywords.Items"
+        },
+        "add": {
+          "service": "adgroups",
+          "method": "add",
+          "path": "params.AdGroups[].NegativeKeywords.Items"
+        },
+        "update": {
+          "service": "adgroups",
+          "method": "update",
+          "path": "params.AdGroups[].NegativeKeywords.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "group_get",
+        "group_add",
+        "group_update"
+      ]
+    },
+    {
+      "id": "group.shared_negative",
+      "label_ru": "Наборы минус-фраз группы",
+      "level": "group",
+      "section": "exclusions",
+      "type": "id_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "NegativeKeywordSharedSetIds"
+            ]
+          },
+          "result_path": "result.AdGroups[].NegativeKeywordSharedSetIds.Items"
+        },
+        "add": {
+          "service": "adgroups",
+          "method": "add",
+          "path": "params.AdGroups[].NegativeKeywordSharedSetIds.Items"
+        },
+        "update": {
+          "service": "adgroups",
+          "method": "update",
+          "path": "params.AdGroups[].NegativeKeywordSharedSetIds.Items"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "group_get",
+        "group_add",
+        "group_update"
+      ]
+    },
+    {
+      "id": "group.tracking",
+      "label_ru": "Параметры URL группы",
+      "level": "group",
+      "section": "measurement",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "TrackingParams"
+            ]
+          },
+          "result_path": "result.AdGroups[].TrackingParams"
+        },
+        "add": {
+          "service": "adgroups",
+          "method": "add",
+          "path": "params.AdGroups[].TrackingParams"
+        },
+        "update": {
+          "service": "adgroups",
+          "method": "update",
+          "path": "params.AdGroups[].TrackingParams"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "group_get",
+        "group_add",
+        "group_update"
+      ]
+    },
+    {
+      "id": "group.offer_retarget",
+      "label_ru": "Офферный ретаргетинг",
+      "level": "group",
+      "section": "targeting",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "adgroups",
+          "method": "get",
+          "select": {
+            "UnifiedAdGroupFieldNames": [
+              "OfferRetargeting"
+            ]
+          },
+          "result_path": "result.AdGroups[].UnifiedAdGroup.OfferRetargeting"
+        },
+        "add": {
+          "service": "adgroups",
+          "method": "add",
+          "path": "params.AdGroups[].UnifiedAdGroup.OfferRetargeting"
+        },
+        "update": {
+          "service": "adgroups",
+          "method": "update",
+          "path": "params.AdGroups[].UnifiedAdGroup.OfferRetargeting"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Опция применяется для товарных объявлений; выключенная — не отсутствие всех ретаргетингов.",
+      "sources": [
+        "group_get",
+        "group_add",
+        "group_update"
+      ]
+    },
+    {
+      "id": "group.scenario",
+      "label_ru": "Сценарий группы",
+      "level": "group",
+      "section": "targeting",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "Вся заинтересованная аудитория / Новая аудитория (Новые покупатели). Не установлено соответствие публичному AdGroups API.",
+      "sources": [
+        "group_ui",
+        "group_get"
+      ]
+    },
+    {
+      "id": "group.interests",
+      "label_ru": "Интересы и привычки",
+      "level": "group",
+      "section": "targeting",
+      "type": "list",
+      "channels": [
+        "network"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "Тематики, сайты, приложения и офлайн-поведение в РСЯ; публичный AudienceTargets.InterestId устарел и относится к прежним мобильным интересам, не является эквивалентом этого UI.",
+      "sources": [
+        "interests_ui",
+        "target_add",
+        "group_ui"
+      ]
+    },
+    {
+      "id": "group.negative_query_descriptions",
+      "label_ru": "Описание/исключение поисковых запросов",
+      "level": "group",
+      "section": "targeting",
+      "type": "string",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "Современная UI-настройка исключения запросов; не установлено документированное соответствие AdGroups/Keywords API.",
+      "sources": [
+        "group_ui",
+        "auto_ui",
+        "group_get",
+        "keyword_get"
+      ]
+    },
+    {
+      "id": "group.content_type",
+      "label_ru": "Тип контента площадок",
+      "level": "group",
+      "section": "targeting",
+      "type": "enum_list",
+      "channels": [
+        "network"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "UI групп ЕПК; отдельное поле API не подтверждено.",
+      "sources": [
+        "ui",
+        "group_get"
+      ]
+    },
+    {
+      "id": "keyword.text",
+      "label_ru": "Тематические / ключевые слова",
+      "level": "keyword",
+      "section": "targeting",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Keyword"
+            ]
+          },
+          "result_path": "result.Keywords[].Keyword"
+        },
+        "add": {
+          "service": "keywords",
+          "method": "add",
+          "path": "params.Keywords[].Keyword"
+        },
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].Keyword"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "В Поиске запросы; РСЯ интересы/тематика по словам. Специальное ---autotargeting не считать обычной ключевой фразой.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "group_ui"
+      ]
+    },
+    {
+      "id": "keyword.state",
+      "label_ru": "Состояние ключевой фразы",
+      "level": "keyword",
+      "section": "targeting",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "State"
+            ]
+          },
+          "result_path": "result.Keywords[].State"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "state_on_off",
+      "notes_ru": "Смена состояния отдельным методом, не полем Keywords.update.",
+      "sources": [
+        "keyword_get"
+      ]
+    },
+    {
+      "id": "keyword.status",
+      "label_ru": "Статус ключевой фразы",
+      "level": "keyword",
+      "section": "targeting",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Status"
+            ]
+          },
+          "result_path": "result.Keywords[].Status"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "moderation_not_field_status",
+      "notes_ru": "",
+      "sources": [
+        "keyword_get"
+      ]
+    },
+    {
+      "id": "keyword.bid",
+      "label_ru": "Ручная ставка / ставка в сетях",
+      "level": "keyword",
+      "section": "strategy",
+      "type": "micromoney",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Bid"
+            ]
+          },
+          "result_path": "result.Keywords[].Bid"
+        },
+        "add": {
+          "service": "keywords",
+          "method": "add",
+          "path": "params.Keywords[].Bid"
+        },
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Ставка только при соответствующей стратегии; отдельная операция Bids, не Keywords.update.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update"
+      ]
+    },
+    {
+      "id": "keyword.priority",
+      "label_ru": "Приоритет ключевой фразы",
+      "level": "keyword",
+      "section": "strategy",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "StrategyPriority"
+            ]
+          },
+          "result_path": "result.Keywords[].StrategyPriority"
+        },
+        "add": {
+          "service": "keywords",
+          "method": "add",
+          "path": "params.Keywords[].StrategyPriority"
+        },
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Поддержка зависит от стратегии и операции; не делать запись без сверки конкретного метода.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update"
+      ]
+    },
+    {
+      "id": "keyword.params",
+      "label_ru": "Пользовательские параметры ссылки",
+      "level": "keyword",
+      "section": "measurement",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "UserParam1"
+            ]
+          },
+          "result_path": "result.Keywords[].UserParam1"
+        },
+        "add": {
+          "service": "keywords",
+          "method": "add",
+          "path": "params.Keywords[].UserParam1"
+        },
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].UserParam1"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "UserParam1/UserParam2 применяются к ссылкам с подстановкой.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update"
+      ]
+    },
+    {
+      "id": "autotarget.category.exact",
+      "label_ru": "Целевые запросы",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsCategoriesFieldNames": [
+              "Exact"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.Categories.Exact"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.Categories.Exact"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Проверять строку ---autotargeting. Автотаргетинг в Поиске/Картах обязателен, в РСЯ отключаем; категории актуальны для соответствующих мест показа.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "autotarget.category.narrow",
+      "label_ru": "Узкие запросы",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsCategoriesFieldNames": [
+              "Narrow"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.Categories.Narrow"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.Categories.Narrow"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Проверять строку ---autotargeting. Автотаргетинг в Поиске/Картах обязателен, в РСЯ отключаем; категории актуальны для соответствующих мест показа.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "autotarget.category.alternative",
+      "label_ru": "Альтернативные запросы",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsCategoriesFieldNames": [
+              "Alternative"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.Categories.Alternative"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.Categories.Alternative"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Проверять строку ---autotargeting. Автотаргетинг в Поиске/Картах обязателен, в РСЯ отключаем; категории актуальны для соответствующих мест показа.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "autotarget.category.accessory",
+      "label_ru": "Сопутствующие запросы",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsCategoriesFieldNames": [
+              "Accessory"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.Categories.Accessory"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.Categories.Accessory"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Проверять строку ---autotargeting. Автотаргетинг в Поиске/Картах обязателен, в РСЯ отключаем; категории актуальны для соответствующих мест показа.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "autotarget.category.broader",
+      "label_ru": "Широкие запросы",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsCategoriesFieldNames": [
+              "Broader"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.Categories.Broader"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.Categories.Broader"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "Проверять строку ---autotargeting. Автотаргетинг в Поиске/Картах обязателен, в РСЯ отключаем; категории актуальны для соответствующих мест показа.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "autotarget.brand.withoutbrands",
+      "label_ru": "Запросы без упоминания брендов",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsBrandOptionsFieldNames": [
+              "WithoutBrands"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.BrandOptions.WithoutBrands"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.BrandOptions.WithoutBrands"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "autotarget.brand.withadvertiserbrand",
+      "label_ru": "Запросы с упоминанием вашего бренда",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsBrandOptionsFieldNames": [
+              "WithAdvertiserBrand"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.BrandOptions.WithAdvertiserBrand"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.BrandOptions.WithAdvertiserBrand"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "autotarget.brand.withcompetitorsbrand",
+      "label_ru": "Запросы с упоминанием брендов конкурентов",
+      "level": "keyword",
+      "section": "autotarget",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "AutotargetingSettingsBrandOptionsFieldNames": [
+              "WithCompetitorsBrand"
+            ]
+          },
+          "result_path": "result.Keywords[].AutotargetingSettings.BrandOptions.WithCompetitorsBrand"
+        },
+        "add": null,
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].AutotargetingSettings.BrandOptions.WithCompetitorsBrand"
+        }
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update",
+        "auto_ui"
+      ]
+    },
+    {
+      "id": "target.segment",
+      "label_ru": "Условие нацеливания на аудиторию",
+      "level": "segment_link",
+      "section": "segments",
+      "type": "id",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "audiencetargets",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "RetargetingListId"
+            ]
+          },
+          "result_path": "result.AudienceTargets[].RetargetingListId"
+        },
+        "add": {
+          "service": "audiencetargets",
+          "method": "add",
+          "path": "params.AudienceTargets[].RetargetingListId"
+        },
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Привязка к группе; И в Поиске, ИЛИ с другими условиями в сетях. Наличие ссылки не означает доступность всех сегментов.",
+      "sources": [
+        "target_get",
+        "target_add",
+        "group_ui"
+      ]
+    },
+    {
+      "id": "target.state",
+      "label_ru": "Состояние условия нацеливания",
+      "level": "segment_link",
+      "section": "segments",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "audiencetargets",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "State"
+            ]
+          },
+          "result_path": "result.AudienceTargets[].State"
+        },
+        "add": null,
+        "update": null,
+        "actions": [
+          {
+            "service": "audiencetargets",
+            "method": "suspend",
+            "path": "params.SelectionCriteria.Ids"
+          },
+          {
+            "service": "audiencetargets",
+            "method": "resume",
+            "path": "params.SelectionCriteria.Ids"
+          }
+        ]
+      },
+      "state_rule": "state_on_off",
+      "notes_ru": "Отдельные методы; не изменять состояние из read-only карты.",
+      "sources": [
+        "target_get",
+        "target_suspend",
+        "target_resume"
+      ]
+    },
+    {
+      "id": "target.interest_legacy",
+      "label_ru": "Интерес к мобильным приложениям (устар.)",
+      "level": "segment_link",
+      "section": "segments",
+      "type": "id",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "deprecated",
+      "write_support": "not_supported",
+      "api": {
+        "get": {
+          "service": "audiencetargets",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "InterestId"
+            ]
+          },
+          "result_path": "result.AudienceTargets[].InterestId"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Переданное значение не сохраняется; не использовать для современных интересов/привычек.",
+      "sources": [
+        "target_get",
+        "target_add"
+      ]
+    },
+    {
+      "id": "segment.name",
+      "label_ru": "Название условия ретаргетинга",
+      "level": "segment",
+      "section": "segments",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "retargetinglists",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Name"
+            ]
+          },
+          "result_path": "result.RetargetingLists[].Name"
+        },
+        "add": {
+          "service": "retargetinglists",
+          "method": "add",
+          "path": "params.RetargetingLists[].Name"
+        },
+        "update": {
+          "service": "retargetinglists",
+          "method": "update",
+          "path": "params.RetargetingLists[].Name"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "segment_get",
+        "segment_add",
+        "segment_update"
+      ]
+    },
+    {
+      "id": "segment.type",
+      "label_ru": "Тип условия ретаргетинга",
+      "level": "segment",
+      "section": "segments",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "retargetinglists",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Type"
+            ]
+          },
+          "result_path": "result.RetargetingLists[].Type"
+        },
+        "add": {
+          "service": "retargetinglists",
+          "method": "add",
+          "path": "params.RetargetingLists[].Type"
+        },
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "RETARGETING/AUDIENCE; область применения проверяется.",
+      "sources": [
+        "segment_get",
+        "segment_add",
+        "segment_update"
+      ]
+    },
+    {
+      "id": "segment.rules",
+      "label_ru": "Правила подбора аудитории",
+      "level": "segment",
+      "section": "segments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "retargetinglists",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Rules"
+            ]
+          },
+          "result_path": "result.RetargetingLists[].Rules"
+        },
+        "add": {
+          "service": "retargetinglists",
+          "method": "add",
+          "path": "params.RetargetingLists[].Rules"
+        },
+        "update": {
+          "service": "retargetinglists",
+          "method": "update",
+          "path": "params.RetargetingLists[].Rules"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Правила AND между собой; внутри правила Operator ALL/ANY/NONE и вложенные Goals/сегменты. Идентификаторы не означают известную личность.",
+      "sources": [
+        "segment_get",
+        "segment_add",
+        "segment_update"
+      ]
+    },
+    {
+      "id": "segment.available",
+      "label_ru": "Доступность целей и сегментов",
+      "level": "segment",
+      "section": "segments",
+      "type": "yes_no",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "retargetinglists",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "IsAvailable"
+            ]
+          },
+          "result_path": "result.RetargetingLists[].IsAvailable"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "yes_no",
+      "notes_ru": "NO — не равно удалённому сегменту; условие недоступно для показов.",
+      "sources": [
+        "segment_get"
+      ]
+    },
+    {
+      "id": "segment.scope",
+      "label_ru": "Область применения условия",
+      "level": "segment",
+      "section": "segments",
+      "type": "object",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "retargetinglists",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "AvailableForTargetsInAdGroupTypes"
+            ]
+          },
+          "result_path": "result.RetargetingLists[].AvailableForTargetsInAdGroupTypes"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "segment_get"
+      ]
+    },
+    {
+      "id": "modifier.mobile",
+      "label_ru": "Мобильные устройства",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "MobileAdjustmentFieldNames": [
+              "BidModifier",
+              "OperatingSystemType"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].MobileAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].MobileAdjustment"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.tablet",
+      "label_ru": "Планшеты",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "TabletAdjustmentFieldNames": [
+              "BidModifier",
+              "OperatingSystemType"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].TabletAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].TabletAdjustment"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.desktop_tv",
+      "label_ru": "Компьютеры и Smart TV",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "DesktopAdjustmentFieldNames": [
+              "BidModifier"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].DesktopAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].DesktopAdjustment"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.desktop_only",
+      "label_ru": "Только компьютеры",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "DesktopOnlyAdjustmentFieldNames": [
+              "BidModifier"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].DesktopOnlyAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].DesktopOnlyAdjustment"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.demographics",
+      "label_ru": "Пол и возраст",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "DemographicsAdjustmentFieldNames": [
+              "Gender",
+              "Age",
+              "BidModifier",
+              "Enabled"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].DemographicsAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].DemographicsAdjustments"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.audience",
+      "label_ru": "Целевая аудитория",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "RetargetingAdjustmentFieldNames": [
+              "RetargetingConditionId",
+              "BidModifier",
+              "Accessible",
+              "Enabled"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].RetargetingAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].RetargetingAdjustments"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.region",
+      "label_ru": "Регион показа",
+      "level": "campaign",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "RegionalAdjustmentFieldNames": [
+              "RegionId",
+              "BidModifier",
+              "Enabled"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].RegionalAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].RegionalAdjustments"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.video",
+      "label_ru": "Видеодополнения",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "network"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "VideoAdjustmentFieldNames": [
+              "BidModifier"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].VideoAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].VideoAdjustment"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.income",
+      "label_ru": "Платёжеспособность",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "IncomeGradeAdjustmentFieldNames": [
+              "Grade",
+              "BidModifier",
+              "Enabled"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].IncomeGradeAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].IncomeGradeAdjustments"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers. Точный допустимый уровень для ЕПК сверить по документации/применимости перед записью.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.group",
+      "label_ru": "Корректировка на группу",
+      "level": "group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "AdGroupAdjustmentFieldNames": [
+              "BidModifier"
+            ],
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ]
+          },
+          "result_path": "result.BidModifiers[].AdGroupAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].AdGroupAdjustment"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "ad.status",
+      "label_ru": "Статус объявления",
+      "level": "ad",
+      "section": "lifecycle",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Status"
+            ]
+          },
+          "result_path": "result.Ads[].Status"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "moderation_not_field_status",
+      "notes_ru": "",
+      "sources": [
+        "ads_get"
+      ]
+    },
+    {
+      "id": "ad.state",
+      "label_ru": "Состояние объявления",
+      "level": "ad",
+      "section": "lifecycle",
+      "type": "enum",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "read_only",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "State"
+            ]
+          },
+          "result_path": "result.Ads[].State"
+        },
+        "add": null,
+        "update": null
+      },
+      "state_rule": "state_on_off",
+      "notes_ru": "",
+      "sources": [
+        "ads_get"
+      ]
+    },
+    {
+      "id": "ad.titles",
+      "label_ru": "Заголовки",
+      "level": "ad",
+      "section": "creative",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "Titles"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.Titles"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.Titles"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.Titles"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Комбинаторное объявление, до 7 основных вариантов; не отдельные кампании.",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.texts",
+      "label_ru": "Тексты объявлений",
+      "level": "ad",
+      "section": "creative",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "Texts"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.Texts"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.Texts"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.Texts"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "До 3 текстов; возможна автоматическая комбинация.",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.href",
+      "label_ru": "Ссылка на продвигаемую страницу",
+      "level": "ad",
+      "section": "creative",
+      "type": "url",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "Href"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.Href"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.Href"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.Href"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.display_url",
+      "label_ru": "Отображаемая ссылка",
+      "level": "ad",
+      "section": "creative",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "DisplayUrlPath"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.DisplayUrlPath"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.DisplayUrlPath"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.DisplayUrlPath"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.images",
+      "label_ru": "Изображения",
+      "level": "ad",
+      "section": "creative",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "AdImages"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.AdImages"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.AdImageHashes"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.AdImageHashes"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "GET — ImageHash и модерация; add/update AdImageHashes 1–5, metadata AdImages.get, не загружать по URL автоматически.",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "images_get",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.video",
+      "label_ru": "Видео / видеодополнения",
+      "level": "ad",
+      "section": "creative",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "VideoExtensions"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.VideoExtensions"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.VideoExtensionIds"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.VideoExtensionIds"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "GET — CreativeId, не AdVideos.Id (строка). 1–6 видео; Creatives.get по точным ID; не угадывать маппинг.",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "creative_get",
+        "video_get",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.links",
+      "label_ru": "Быстрые ссылки",
+      "level": "ad",
+      "section": "creative",
+      "type": "id",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "SitelinkSetId"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.SitelinkSetId"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.SitelinkSetId"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.SitelinkSetId"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "links_get",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.callouts",
+      "label_ru": "Уточнения",
+      "level": "ad",
+      "section": "creative",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "AdExtensions"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.AdExtensions"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.AdExtensions"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.AdExtensions"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "GET — AdExtensionId и Type; операции добавления/удаления расширений требуют конкретной формы Ads.add/update.",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "callout_get",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.business",
+      "label_ru": "Организация Яндекс Бизнеса",
+      "level": "ad",
+      "section": "creative",
+      "type": "id",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "BusinessId"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.BusinessId"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.BusinessId"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.BusinessId"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.price",
+      "label_ru": "Цена в товарной галерее",
+      "level": "ad",
+      "section": "creative",
+      "type": "object",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "ads",
+          "method": "get",
+          "select": {
+            "ResponsiveAdFieldNames": [
+              "PriceExtension"
+            ]
+          },
+          "result_path": "result.Ads[].ResponsiveAd.PriceExtension"
+        },
+        "add": {
+          "service": "ads",
+          "method": "add",
+          "path": "params.Ads[].ResponsiveAd.PriceExtension"
+        },
+        "update": {
+          "service": "ads",
+          "method": "update",
+          "path": "params.Ads[].ResponsiveAd.PriceExtension"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Только если у объявления имеется применимая цена и соответствующий формат; не подставлять неподтверждённую.",
+      "sources": [
+        "ads_get",
+        "ads_add",
+        "ads_update",
+        "comb_ui",
+        "technical"
+      ]
+    },
+    {
+      "id": "ad.cta",
+      "label_ru": "Кнопка действия",
+      "level": "ad",
+      "section": "creative",
+      "type": "object",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "UI ЕПК: выбор подписи и ссылки. Для ResponsiveAd публичный путь API не подтверждён.",
+      "sources": [
+        "comb_ui",
+        "ads_get",
+        "ads_add",
+        "ads_update"
+      ]
+    },
+    {
+      "id": "ad.carousel",
+      "label_ru": "Карусель",
+      "level": "ad",
+      "section": "creative",
+      "type": "image_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "not_exposed",
+      "api": {
+        "get": null,
+        "add": null,
+        "update": null
+      },
+      "state_rule": "manual_observation_only",
+      "notes_ru": "UI представляет отдельную карусель 2–10 изображений; не приравнивать к набору AdImageHashes.",
+      "sources": [
+        "comb_ui",
+        "ads_get"
+      ]
+    },
+    {
+      "id": "modifier.serp_layout",
+      "label_ru": "Эксклюзивное размещение / саджест",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "bidmodifiers",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "Id",
+              "CampaignId",
+              "AdGroupId",
+              "Level",
+              "Type"
+            ],
+            "SerpLayoutAdjustmentFieldNames": [
+              "SerpLayout",
+              "BidModifier",
+              "Enabled"
+            ]
+          },
+          "result_path": "result.BidModifiers[].SerpLayoutAdjustment"
+        },
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].SerpLayoutAdjustments"
+        },
+        "update": {
+          "service": "bidmodifiers",
+          "method": "set",
+          "path": "params.BidModifiers[].BidModifier"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Коэффициент BidModifier/100. 100 — нейтральный; 0 там, где разрешено, исключает показы. Уровень и диапазоны зависят от типа; это корректировка, не гарантированный таргетинг. PR19 capture не запрашивает BidModifiers. Точный допустимый уровень для ЕПК сверить по документации/применимости перед записью.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "modifier.smart_tv_only",
+      "label_ru": "Только Smart TV",
+      "level": "campaign_or_group",
+      "section": "bid_adjustments",
+      "type": "object_list",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "not_exposed",
+      "write_support": "limited",
+      "api": {
+        "get": null,
+        "add": {
+          "service": "bidmodifiers",
+          "method": "add",
+          "path": "params.BidModifiers[].SmartTvAdjustment"
+        },
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "В add справке описано SmartTvAdjustment, но в reviewed get нет соответствующего selector. Не заменять на DesktopAdjustment. Не записывать без проверки live совместимости.",
+      "sources": [
+        "modifier_get",
+        "modifier_add",
+        "modifier_set",
+        "modifier_types"
+      ]
+    },
+    {
+      "id": "keyword.params2",
+      "label_ru": "Пользовательский параметр ссылки 2",
+      "level": "keyword",
+      "section": "measurement",
+      "type": "string",
+      "channels": [
+        "search",
+        "network",
+        "maps"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "UserParam2"
+            ]
+          },
+          "result_path": "result.Keywords[].UserParam2"
+        },
+        "add": {
+          "service": "keywords",
+          "method": "add",
+          "path": "params.Keywords[].UserParam2"
+        },
+        "update": {
+          "service": "keywords",
+          "method": "update",
+          "path": "params.Keywords[].UserParam2"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "UserParam1/UserParam2 применяются к ссылкам с подстановкой.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update"
+      ]
+    },
+    {
+      "id": "keyword.context_bid",
+      "label_ru": "Ручная ставка в сетях",
+      "level": "keyword",
+      "section": "strategy",
+      "type": "micromoney",
+      "channels": [
+        "network"
+      ],
+      "read_support": "documented",
+      "write_support": "limited",
+      "api": {
+        "get": {
+          "service": "keywords",
+          "method": "get",
+          "select": {
+            "FieldNames": [
+              "ContextBid"
+            ]
+          },
+          "result_path": "result.Keywords[].ContextBid"
+        },
+        "add": {
+          "service": "keywords",
+          "method": "add",
+          "path": "params.Keywords[].ContextBid"
+        },
+        "update": null
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Ставка только при соответствующей стратегии; отдельная операция Bids, не Keywords.update.",
+      "sources": [
+        "keyword_get",
+        "keyword_add",
+        "keyword_update"
+      ]
+    },
+    {
+      "id": "campaign.budget.search.weekly",
+      "label_ru": "Недельный лимит: Поиск",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "micromoney",
+      "channels": [
+        "search"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.WbMaximumClicks.WeeklySpendLimit"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.WbMaximumClicks.WeeklySpendLimit"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.WbMaximumClicks.WeeklySpendLimit"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Условно применимо к WB_MAXIMUM_CLICKS; число в микровалюте. Изменение бюджета может перезапустить траты. Не гарантия дневной открутки.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update",
+        "strategy_week"
+      ]
+    },
+    {
+      "id": "campaign.budget.search.period",
+      "label_ru": "Бюджет на период: Поиск",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "object",
+      "channels": [
+        "search"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.WbMaximumClicks.CustomPeriodBudget"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.WbMaximumClicks.CustomPeriodBudget"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Search.WbMaximumClicks.CustomPeriodBudget"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Срок и SpendLimit; совместимость с видом бюджета и стратегией проверить. Не менять автоматически.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update",
+        "strategy_week"
+      ]
+    },
+    {
+      "id": "campaign.budget.network.weekly",
+      "label_ru": "Недельный лимит: РСЯ",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "micromoney",
+      "channels": [
+        "network"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.WbMaximumClicks.WeeklySpendLimit"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.WbMaximumClicks.WeeklySpendLimit"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.WbMaximumClicks.WeeklySpendLimit"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Условно применимо к WB_MAXIMUM_CLICKS; число в микровалюте. Изменение бюджета может перезапустить траты. Не гарантия дневной открутки.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update",
+        "strategy_week"
+      ]
+    },
+    {
+      "id": "campaign.budget.network.period",
+      "label_ru": "Бюджет на период: РСЯ",
+      "level": "campaign",
+      "section": "strategy",
+      "type": "object",
+      "channels": [
+        "network"
+      ],
+      "read_support": "documented",
+      "write_support": "documented",
+      "api": {
+        "get": {
+          "service": "campaigns",
+          "method": "get",
+          "select": {
+            "UnifiedCampaignFieldNames": [
+              "BiddingStrategy"
+            ]
+          },
+          "result_path": "result.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.WbMaximumClicks.CustomPeriodBudget"
+        },
+        "add": {
+          "service": "campaigns",
+          "method": "add",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.WbMaximumClicks.CustomPeriodBudget"
+        },
+        "update": {
+          "service": "campaigns",
+          "method": "update",
+          "path": "params.Campaigns[].UnifiedCampaign.BiddingStrategy.Network.WbMaximumClicks.CustomPeriodBudget"
+        }
+      },
+      "state_rule": "confirmed_nonempty_or_explicit_empty",
+      "notes_ru": "Срок и SpendLimit; совместимость с видом бюджета и стратегией проверить. Не менять автоматически.",
+      "sources": [
+        "epk_get",
+        "epk_add",
+        "epk_update",
+        "strategy_week"
+      ]
+    }
+  ],
+  "api_notation": "select maps are field-selector fragments; before GET supply required FieldNames including ID and parent identifiers, selection criteria exact and pagination. Dotted paths are schema locations, not requests; arrays denoted [] and nullable wrapper Items; no authorization inferred. get/add/update express documented availability, limited denotes conditional or distinct methods."
+}
