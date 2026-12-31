@@ -283,3 +283,25 @@ def test_frozen_snapshot_png_is_independent_of_source(tmp_path, monkeypatch):
     assert "<strong>123</strong>" in snapshot_html(layout, updated)
     assert updated.id != frozen.id and snapshot_png(layout, updated) != preview
     assert calls == [plan.primary, plan.primary]
+
+
+def test_campaign_mindmap_review(local_panel):
+    page, _ = local_panel
+    page.get_by_role("link", name="Карта кампаний").click()
+    expect(page.locator(".node")).to_have_count(5)
+    expect(page.locator(".node.rsy.actual")).to_have_count(2)
+    expect(page.locator(".node.search.plan")).to_have_count(1)
+    for node in ("c-0", "g-0-0", "g-0-0-ads", "a-0-0-0", "a-0-0-0-creative"):
+        page.locator(f'[data-id="{node}"] .exp').evaluate("(el) => el.click()")
+    page.locator('[data-id="a-0-0-0-image"] button').first.evaluate("(el) => el.click()")
+    expect(page.locator("#previewGallery")).to_be_visible()
+    expect(page.locator(".preview-card")).to_have_count(9)
+    page.locator("#closeGallery").click()
+    page.locator("#home").click()
+    expect(page.locator(".node")).to_have_count(5)
+    page.locator("#importPackage").set_input_files({
+        "name": "invalid.json", "mimeType": "application/json",
+        "buffer": b'{"schema_version":2}',
+    })
+    expect(page.locator("#sourceStatus")).to_contain_text("Импорт отклонён")
+    expect(page.locator(".node")).to_have_count(5)

@@ -771,3 +771,20 @@ def test_scheduled_transfer_and_change_during_render(module, monkeypatch):
     assert (run["state"], run["diagnostic"]) == ("failed", "approval_required")
     admin(client, "/reporting/runs/1/retry", "POST", status=409)
     assert calls == ["render"]
+
+
+def test_campaign_mindmap_is_local_read_only(module):
+    client, stub, _ = module
+    home = client.get("/")
+    assert 'href="/campaign-mindmap"' in home.text
+    page = client.get("/campaign-mindmap")
+    assert page.status_code == 200
+    assert "Синтетический пример" in page.text
+    assert "type=\"file\"" in page.text
+    assert "default-src 'self'" in page.headers["Content-Security-Policy"]
+    for asset in ("html", "css", "js"):
+        assert client.get(f"/static/campaign-mindmap.{asset}").status_code == 200
+    for asset in ("campaign-mindmap-data.js", "campaign-mindmap-demo.svg"):
+        assert client.get(f"/static/{asset}").status_code == 200
+    assert client.post("/campaign-mindmap", json={}).status_code == 405
+    assert not stub.calls

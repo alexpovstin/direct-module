@@ -222,6 +222,10 @@ def create_app(
     def home():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/campaign-mindmap", include_in_schema=False)
+    def campaign_mindmap():
+        return FileResponse(STATIC / "campaign-mindmap.html")
+
     @app.get("/dashboard", include_in_schema=False)
     def dashboard_v2(request: Request):
         html, request.state.dashboard_nonce = dashboard_page()
