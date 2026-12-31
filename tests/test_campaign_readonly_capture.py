@@ -5,7 +5,14 @@ import httpx
 import pytest
 
 from direct_module.campaign_draft import DraftRejected
-from direct_module.campaign_readonly_capture import ReadApi, capture, coverage, paged
+from direct_module.campaign_readonly_capture import (
+    ReadApi,
+    capture,
+    coverage,
+    diagnose,
+    paged,
+    result_shape,
+)
 
 IDS=[900011,900012,900013]
 TARGET={"organization_id":900001,"account_id":900002,"client_id":900005}
@@ -120,3 +127,38 @@ def test_transport_exact_get_only():
             api.get("unknown",{"SelectionCriteria":{"Ids":IDS}})
     assert len(seen)==1
 
+
+
+@pytest.mark.parametrize("result,shape", [({}, "absent"), ({"Keywords":None}, "null"),
+    ({"Keywords": {"private-key":"sensitive-value"}}, "dict"), ({"Keywords":"private-value"}, "str")])
+def test_bad_page_diagnostic(result,shape):
+    class BadShape:
+        def get(self,service,params):
+            return result
+    with pytest.raises(DraftRejected) as exc:
+        paged(BadShape(),"keywords",{"SelectionCriteria":{"CampaignIds":IDS}})
+    msg=str(exc.value)
+    assert "service=keywords" in msg and "expected=Keywords" in msg and ("shape="+shape) in msg
+    assert "private" not in msg and "sensitive" not in msg
+    s=result_shape("keywords",result)
+    assert s["array_state"]==shape
+
+
+def test_minimal_probe_stops_and_never_issues_writer_evidence():
+    class EmptyAudience(Fake):
+        def get(self,service,params):
+            if service=="audiencetargets":
+                self.calls.append((service,params))
+                return {"private-api-key":"not-shareable"}
+            return super().get(service,params)
+    fake=EmptyAudience()
+    raw,report=diagnose(fake,IDS,TARGET,"mock")
+    d=json.loads(report)
+    assert d["source"]=="diagnostic_only" and d["status"]=="blocked" and d["calls"]==6
+    assert d["shapes"][-1]["service"]=="audiencetargets"
+    assert d["shapes"][-1]["array_state"]=="absent"
+    assert "private-api-key" not in report.decode() and "not-shareable" not in report.decode()
+    assert "private-api-key" in raw.decode()
+    assert fake.calls[1][1]["FieldNames"]==["Id","Name","Type","Status","State"]
+    assert fake.calls[2][1]["FieldNames"]==["Id","CampaignId"]
+    assert fake.calls[-1][1]["SelectionCriteria"]=={"CampaignIds":IDS}
