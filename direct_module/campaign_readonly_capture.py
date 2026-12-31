@@ -189,17 +189,36 @@ def capture(api, ids, target, expected_login):
         "required children absent")
     t = paged(api,"audiencetargets",{"SelectionCriteria":select,"FieldNames":TF})
     linked(t,children)
-    l, lk = refs(a,"SitelinkSetId","single")
+    link_ids, lk = refs(a,"SitelinkSetId","single")
     x, xk = refs(a,"AdExtensions","callout")
     i, ik = refs(a,"AdImages","image")
-    links, lc = optional(api,"sitelinks","Ids",l,LF,lk)
+    links, lc = optional(api,"sitelinks","Ids",link_ids,LF,lk)
     calls, xc = optional(api,"adextensions","Ids",x,XF,xk,{"CalloutFieldNames":["CalloutText"]},paths=["Callout.CalloutText"])
     imgs, ic = optional(api,"adimages","AdImageHashes",i,IF,ik,key="AdImageHash")
-    # VideoExtensions.get entries expose CreativeId (numeric), not necessarily AdVideos Id (string).\n    vids, vk = set(), True\n    for row in a:\n        ad = row.get("ResponsiveAd")\n        if not isinstance(ad,dict) or "VideoExtensions" not in ad:\n            vk = False\n            continue\n        v = ad["VideoExtensions"]\n        if v is None:\n            continue\n        require(isinstance(v,dict) and isinstance(v.get("Items"),list),"invalid video extensions")\n        for item in v["Items"]:\n            require(isinstance(item,dict) and pos(item.get("CreativeId")),"invalid creative ID")\n            vids.add(item["CreativeId"])\n    creative_fields = "Id Type Name PreviewUrl Width Height ThumbnailUrl Associated IsAdaptive".split()\n    creatives, vc = optional(api,"creatives","Ids",sorted(vids),creative_fields,vk,\n        extra={"VideoExtensionCreativeFieldNames":["Duration"]},paths=["VideoExtensionCreative.Duration"])\n    retids = sorted({r["RetargetingListId"] for r in t if pos(r.get("RetargetingListId"))})
+    # VideoExtensions.get entries expose CreativeId (numeric), not necessarily AdVideos Id (string).
+    vids, vk = set(), True
+    for row in a:
+        ad = row.get("ResponsiveAd")
+        if not isinstance(ad,dict) or "VideoExtensions" not in ad:
+            vk = False
+            continue
+        v = ad["VideoExtensions"]
+        if v is None:
+            continue
+        require(isinstance(v,dict) and isinstance(v.get("Items"),list),"invalid video extensions")
+        for item in v["Items"]:
+            require(isinstance(item,dict) and pos(item.get("CreativeId")),"invalid creative ID")
+            vids.add(item["CreativeId"])
+    creative_fields = "Id Type Name PreviewUrl Width Height ThumbnailUrl Associated IsAdaptive".split()
+    creatives, vc = optional(api,"creatives","Ids",sorted(vids),creative_fields,vk,
+        extra={"VideoExtensionCreativeFieldNames":["Duration"]},paths=["VideoExtensionCreative.Duration"])
+    retids = sorted({r["RetargetingListId"] for r in t if pos(r.get("RetargetingListId"))})
     retfields = "Id Type Name Description Rules IsAvailable Scope AvailableForTargetsInAdGroupTypes".split()
     ret, _ = optional(api,"retargetinglists","Ids",retids,retfields,True)
     raw = {"campaigns":c,"adgroups":g,"keywords":k,"ads":a,"targeting":t,
-            "sitelinks":links,"callouts":calls,"adimages":imgs,"retargetinglists":ret,"creatives":creatives,"media_coverage":{"creatives":vc,\n            "advideos":{"status":"not_applicable" if vk and not vids else "unsupported",\n            "reason":"Ads.get exposes CreativeId; no proven string media ID mapping"}}}
+            "sitelinks":links,"callouts":calls,"adimages":imgs,"retargetinglists":ret,"creatives":creatives,"media_coverage":{"creatives":vc,
+            "advideos":{"status":"not_applicable" if vk and not vids else "unsupported",
+            "reason":"Ads.get exposes CreativeId; no proven string media ID mapping"}}}
     raw_bytes = encode(raw)
     report = {"schema_version":1,"source":"synthetic" if api.synthetic else "actual_api_readonly",
         "target":target,"campaigns":[{key:r[key] for key in BASE} for r in c],
@@ -218,6 +237,7 @@ def capture(api, ids, target, expected_login):
 
 def local_capture(ids):
     from sqlalchemy.orm import Session
+
     from .catalog import require_grant, require_row
     from .config import Settings
     from .db import open_engine
