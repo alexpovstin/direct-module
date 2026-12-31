@@ -30,9 +30,9 @@ function makeAd(c,g,a,ai,gi,ci,synthetic) {
   const domain=reasonPath(a.landing_url);
   if(!domain)throw new Error("Посадочная: ожидается адрес HTTPS");
   const adChildren=[
-    leaf(id+"-head","Заголовок",title,[title]),
-    leaf(id+"-text","Текст",text,[text]),
-    leaf(id+"-landing","Посадочная",domain.hostname,[domain.href])
+    leaf(id+"-head","Заголовок",title,[title],"info",{fieldState:"filled"}),
+    leaf(id+"-text","Текст",text,[text],"info",{fieldState:"filled"}),
+    leaf(id+"-landing","Посадочная",domain.hostname,[domain.href],"info",{fieldState:"filled"})
   ];
   if(c.channel==="network") {
     const source=makeText(a.image_asset_id,80);
@@ -51,9 +51,9 @@ function makeGroup(c,g,gi,ci,synthetic) {
   const phrases=strictList(g.keywords,30).map(s=>requiredText(s));
   const negatives=g.negative_keywords===undefined?[]:strictList(g.negative_keywords,100).map(s=>requiredText(s));
   const targeting=node(id+"-target","Таргетинги","Условия показа",[
-    leaf(id+"-geo","География","ID регионов",regs.map(String)),
-    leaf(id+"-phrase","Ключевые фразы",phrases.length?"Фраз: "+phrases.length:"Не указаны",phrases),
-    leaf(id+"-negative","Минус-фразы",negatives.length?"Фраз: "+negatives.length:"Не указаны",negatives),
+    leaf(id+"-geo","География","ID регионов",regs.map(String),"info",{fieldState:synthetic?"enabled":"filled"}),
+    leaf(id+"-phrase","Ключевые фразы",phrases.length?"Фраз: "+phrases.length:"Не указаны",phrases,"info",{fieldState:phrases.length?(synthetic?"enabled":"filled"):"missing"}),
+    leaf(id+"-negative","Минус-фразы",negatives.length?"Фраз: "+negatives.length:"Не указаны",negatives,"info",{fieldState:negatives.length?"filled":"missing"}),
     leaf(id+"-aud","Сегменты","Нет данных в пакете",[], "unknown"),
     leaf(id+"-logic","Логика","Требует сверки перед запуском",
       ["Пакет не доказывает фактическое состояние геолокаций, автотаргетинга и сочетаний условий."],"unknown")
@@ -72,7 +72,7 @@ function makeCampaign(c,ci,synthetic) {
   const budget=c.weekly_budget_gross_kopecks;
   if(!Number.isSafeInteger(budget)||budget<1)throw new Error("Некорректный бюджет");
   return node("c-"+ci,"РК · "+name,groups.length+" групп · "+(budget/100).toLocaleString("ru-RU")+" ₽ / нед.",
-      groups,type,{channel});
+      groups,type,{channel,fieldState:type==="actual"?"disabled":"planned"});
 }
 function fromPackage(pkg,synthetic=false) {
   if(!pkg||pkg.schema_version!==1||pkg.mode!=="preview_only")throw new Error("Нужен пакет campaign_draft версии 1, preview_only");

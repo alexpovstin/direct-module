@@ -327,6 +327,12 @@ def test_campaign_mindmap_review(local_panel):
     })
     expect(page.locator("#sourceStatus")).to_contain_text("Импорт отклонён")
     expect(page.locator(".node")).to_have_count(5)
+    page.locator("#viewFilter").select_option("active")
+    expect(page.locator("#filterNote")).to_contain_text("Включённые")
+    page.locator("#viewFilter").select_option("missing")
+    expect(page.locator("#filterNote")).to_contain_text("Не заполненные")
+    page.locator("#viewFilter").select_option("all")
+    expect(page.locator("#filterNote")).to_have_text("Все параметры")
     for width in (390, 1440):
         page.set_viewport_size({"width": width, "height": 844})
         for _ in range(9):
