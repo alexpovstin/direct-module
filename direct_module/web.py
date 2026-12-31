@@ -222,6 +222,10 @@ def create_app(
     def home():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/ad-preview", include_in_schema=False)
+    def ad_preview():
+        return FileResponse(STATIC / "ad-preview.html")
+
     @app.get("/campaign-mindmap", include_in_schema=False)
     def campaign_mindmap():
         return FileResponse(STATIC / "campaign-mindmap.html")

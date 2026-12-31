@@ -326,3 +326,28 @@ def test_campaign_mindmap_review(local_panel):
     })
     expect(page.locator("#sourceStatus")).to_contain_text("Импорт отклонён")
     expect(page.locator(".node")).to_have_count(5)
+
+
+def test_ad_preview_review(local_panel):
+    page, _ = local_panel
+    page.get_by_role("link", name="Предпросмотрщик объявлений").click()
+    expect(page.locator(".format-card")).to_have_count(9)
+    expect(page.locator("#headline option")).to_have_count(7)
+    expect(page.locator("#text option")).to_have_count(3)
+    expect(page.locator("#image option")).to_have_count(2)
+    page.locator("#headline").select_option("6")
+    expect(page.locator('[data-format="horizontal"] .ad-title')).to_contain_text(
+        "Парогенератор с оператором"
+    )
+    page.locator("#search").click()
+    expect(page.locator(".format-card")).to_have_count(3)
+    expect(page.locator('[data-format="search-expanded"] .ad-link')).to_have_count(8)
+    expect(page.locator('[data-format="search-expanded"] .ad-link small')).to_have_count(8)
+    expect(page.locator('[data-format="search-standard"] .ad-link small')).to_have_count(0)
+    page.locator("#audience").select_option("1")
+    expect(page.locator("#currentTitle")).to_contain_text("B2B")
+    page.locator("#network").click()
+    expect(page.locator(".format-card")).to_have_count(9)
+    for width in (390, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth") == width
