@@ -45,6 +45,13 @@ PLACEHOLDER_REGIONS = {900003, 900004}
 SUBSET_CONFIRM = "OWNER APPROVED THESE EXCLUSIONS"
 SETTLEMENT_TYPES = {"City", "City district", "Village", "Rural settlement"}
 REGION_TYPES = {"Region", "Administrative area"}
+# Actual Direct public dictionary receipt 8254589418: Ufa 172 -> Ufa urban
+# district 120871 -> Republic of Bashkortostan 11111 -> Russia/Country.
+# Parent type is outside the documented region enum; only this exact ancestor
+# may qualify despite type mismatch, and only for City/Village targets.
+VERIFIED_BASH_ANCESTOR_ID = 11111
+VERIFIED_BASH_ANCESTOR_NAME = "республика башкортостан"
+VERIFIED_SETTLEMENT_TYPES = {"City", "Village"}
 
 
 def dictionary_exact(rows):
@@ -75,9 +82,13 @@ def dictionary_exact(rows):
         while parent not in (0,None):
             require(parent not in seen and parent in index and len(seen) <= 64, "unresolved or cyclic target geo ancestry")
             seen.add(parent)
-            pname,pkind,parent=index[parent]
+            ancestor_id=parent
+            pname,pkind,parent=index[ancestor_id]
             parents.append(pname)
-            if _name(pname) in PARENTS and pkind in REGION_TYPES:
+            if (_name(pname) in PARENTS and pkind in REGION_TYPES) or (
+                    ancestor_id == VERIFIED_BASH_ANCESTOR_ID
+                    and _name(pname) == VERIFIED_BASH_ANCESTOR_NAME
+                    and kind in VERIFIED_SETTLEMENT_TYPES):
                 bash=True
             if bash and _name(pname)=="россия" and pkind=="Country":
                 country=True

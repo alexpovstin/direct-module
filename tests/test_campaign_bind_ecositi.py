@@ -229,3 +229,24 @@ def test_exact_and_full_disagreement_blocks():
     with httpx.Client(transport=httpx.MockTransport(conflicting)) as client,pytest.raises(DraftRejected):
         discover_binding(ReadOnlyApi(client,"fake",None),org_id=123,account_id=456,client_id=789,
                          account_login="fictional",route="own",as_of=DATE)
+
+
+def observed_catalog(ancestor_id=11111,ancestor_name="Республика Башкортостан",country_name="Россия",country_type="Country"):
+    # The receipt proves the ancestor has a nonstandard type; do not invent its value.
+    return [fullrow(225,country_name,country_type,None),fullrow(ancestor_id,ancestor_name,"ObservedOtherType",225),
+            fullrow(120871,"Городской округ Уфа","ObservedOtherType",ancestor_id),fullrow(172,"Уфа","City",120871),
+            fullrow(33333,"Нагаево","Village",120871),fullrow(55553,"Шмидтово","District",ancestor_id),
+            fullrow(55554,"Акбердино","Rural settlement",ancestor_id)]
+
+
+def test_proven_ancestor_exception_and_settlement_only():
+    result=dictionary_exact(observed_catalog())
+    assert result["ufa"]["selected"]["id"]==172 and result["nagaevo"]["selected"]["id"]==33333
+    assert result["shmidtovo"]["state"]=="missing" and result["akberdino"]["state"]=="missing"
+
+
+@pytest.mark.parametrize("override",[{"ancestor_id":11112},{"ancestor_name":"Республика Татарстан"},
+                                      {"country_name":"Другая страна"},{"country_type":"Region"}])
+def test_proven_ancestor_wrong_id_name_country_rejected(override):
+    result=dictionary_exact(observed_catalog(**override))
+    assert result["ufa"]["selected"] is None and result["nagaevo"]["selected"] is None
