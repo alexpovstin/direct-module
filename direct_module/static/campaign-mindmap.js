@@ -4,9 +4,9 @@ function index(n,p,d=0){byId.set(n.id,n);if(p)parents.set(n.id,p);depths.set(n.i
 index(data);
 const PHI_RADIUS=Math.sqrt(.618), EDGE_GAP=54, PAD=9, ROOT_R=100;
 const rootId=data.id;
-const sizeOf=n=>{let r=ROOT_R*Math.pow(PHI_RADIUS,depths.get(n.id));return{r,w:2*r,h:2*r,c:r+PAD+(n.id!==rootId&&n.children.length ? .382*r : 0)}};
+const sizeOf=n=>{let r=ROOT_R*Math.pow(PHI_RADIUS,depths.get(n.id));return{r,w:2*r,h:2*r,c:r+PAD+(n.id!==rootId&&n.children.length ? .764*r : 0)}};
 const mass=n=>n.id===rootId?42:Math.max(1,8*Math.pow(.618,depths.get(n.id)));
-let opened=new Set([rootId]),bodies=new Map(),visible=[],selected=null,scale=1,pan={x:0,y:0},energy=0,raf=0,drag=null;
+let opened=new Set([rootId]),bodies=new Map(),visible=[],selected=null,scale=1,pan={x:0,y:0},energy=0,raf=0,drag=null,rootHome={x:0,y:0};
 const names={root:'ПРОЕКТ',actual:'ПРИМЕР СОХРАНЁННОГО',plan:'ПЛАН',unknown:'СВЕРИТЬ',info:'СПРАВКА',image:'ИЗОБРАЖЕНИЕ'};
 function spawnChildren(n){
  const parent=bodies.get(n.id);if(!parent)return;
@@ -22,7 +22,7 @@ function spawnChildren(n){
  });
 }
 function collect(){
- visible=[];if(!bodies.has(rootId)){const s=sizeOf(data);bodies.set(rootId,{x:0,y:0,vx:0,vy:0,r:s.r,c:s.c,m:mass(data)})}
+ visible=[];if(!bodies.has(rootId)){const s=sizeOf(data);bodies.set(rootId,{x:rootHome.x,y:rootHome.y,vx:0,vy:0,r:s.r,c:s.c,m:mass(data)})}
  opened.add(rootId);
  function walk(n){visible.push(n);if(opened.has(n.id)){spawnChildren(n);n.children.forEach(walk)}}
  walk(data);
@@ -44,7 +44,7 @@ function stepPhysics(dt=.9){
  for(const id of ids){
   const b=bodies.get(id),pid=parents.get(id),p=bodies.get(pid);
   if(p&&force.has(pid)){const dx=b.x-p.x,dy=b.y-p.y,d=Math.max(.001,Math.hypot(dx,dy)),k=(d-(b.r+p.r+EDGE_GAP))*.032;f(id,-dx/d*k,-dy/d*k);f(pid,dx/d*k,dy/d*k)}
-  if(id===rootId){f(id,-b.x*.72,-b.y*.72)}
+  if(id===rootId){f(id,(rootHome.x-b.x)*.72,(rootHome.y-b.y)*.72)}
  }
  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
   const a=bodies.get(ids[i]),b=bodies.get(ids[j]);let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
@@ -67,7 +67,7 @@ function stepPhysics(dt=.9){
   if(maxOverlap<.03)break
  }
 }
-function releaseDrag(){if(drag?.id){const b=bodies.get(drag.id);if(b){b.vx=b.vy=0}}drag=null}
+function releaseDrag(){if(drag?.id){const b=bodies.get(drag.id);if(b){if(drag.active&&drag.id===rootId)rootHome={x:b.x,y:b.y};b.vx=b.vy=0}}drag=null}
 function settle(n=80){for(let i=0;i<n;i++)stepPhysics(.85)}
 
 function popoverRect(w,h,c,desiredW,desiredH){
@@ -160,7 +160,7 @@ function paint(){
   e.style.transformOrigin='top left';e.style.transform='scale('+scale+')';e.style.left=(p.x-sz/2)+'px';e.style.top=(p.y-sz/2)+'px';
   bounds[e.dataset.id]={x:p.x,y:p.y,r:sz/2};
   const exp=e.querySelector('.exp'),parent=bodies.get(parents.get(e.dataset.id));
-  if(exp&&parent){const angle=Math.atan2(b.y-parent.y,b.x-parent.x);exp.style.left=(b.r+Math.cos(angle)*b.r)+'px';exp.style.top=(b.r+Math.sin(angle)*b.r)+'px'}
+  if(exp&&parent){const angle=Math.atan2(b.y-parent.y,b.x-parent.x);const tangent=b.r*1.382;exp.style.left=(b.r+Math.cos(angle)*tangent)+'px';exp.style.top=(b.r+Math.sin(angle)*tangent)+'px'}
  }
  for(const n of visible){const a=bounds[parents.get(n.id)],b=bounds[n.id];if(!a||!b)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy)),ux=dx/d,uy=dy/d,x1=a.x+ux*a.r,y1=a.y+uy*a.r,x2=b.x-ux*b.r,y2=b.y-uy*b.r;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M '+x1+' '+y1+' L '+x2+' '+y2);path.setAttribute('class',n.type+' '+(n.channel||''));svg.appendChild(path)}
  const fits=positionDetail();document.getElementById('status').textContent=fits?'Пузырьков: '+visible.length+' · '+Math.round(scale*100)+'% · tap — детали · двойной tap — ветка':'Нет свободной области для деталей: уменьшите масштаб или переместите карту.'
@@ -199,7 +199,7 @@ viewport.addEventListener('pointerup',endPointer);viewport.addEventListener('poi
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#detail')&&!e.target.closest('.node')&&detailEl.classList.contains('open'))closeDetail()});
 function centerZoom(f){const r=viewport.getBoundingClientRect();zoom(f,r.width/2,r.height/2)}
 document.getElementById('minus').onclick=()=>centerZoom(.82);document.getElementById('plus').onclick=()=>centerZoom(1.22);document.getElementById('fit').onclick=()=>{settle(16);fitVisible()};
-function initial(){gate.cancel();closeDetail();opened=new Set([rootId]);bodies.clear();releaseDrag();collect();settle(100);render();fitVisible();warm(70)}
+function initial(){gate.cancel();closeDetail();opened=new Set([rootId]);bodies.clear();releaseDrag();rootHome={x:0,y:0};collect();settle(100);render();fitVisible();warm(70)}
 document.getElementById('home').onclick=initial;document.getElementById('fold').onclick=()=>{gate.cancel();closeDetail();data.children.forEach(closeBranch);collect();render();warm(100)};
 document.getElementById('reset').onclick=initial;
 document.getElementById('all').onclick=()=>{if(byId.size>160){document.getElementById('status').textContent='Карта большая: раскрывайте ветки по одной';return}gate.cancel();closeDetail();byId.forEach(n=>{if(n.children.length)opened.add(n.id)});collect();render();warm(200)};
