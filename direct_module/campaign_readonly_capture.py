@@ -7,8 +7,9 @@ from pathlib import Path
 
 import httpx
 
-from .campaign_draft import API_BASE, _reject_duplicate_json_keys
+from .campaign_draft import API_BASE, DraftRejected, _reject_duplicate_json_keys
 from .campaign_write import discover_account, require
+from .errors import ModuleError
 from .yandex_common import YandexTransport
 from .yandex_v5 import headers
 
@@ -54,8 +55,10 @@ class ReadApi:
                                        json={"method":"get","params":params})
         require(response.is_success, "HTTP read failed: " + service)
         body = json.loads(response.content, object_pairs_hook=_reject_duplicate_json_keys)
-        require(isinstance(body,dict) and "error" not in body and isinstance(body.get("result"),dict),
-                "API read failed: " + service)
+        error = body.get("error") if isinstance(body,dict) else None
+        code = error.get("error_code") if isinstance(error,dict) else None
+        require(error is None and isinstance(body,dict) and isinstance(body.get("result"),dict),
+                "API read failed: " + service + (f" code={code}" if type(code) is int else ""))
         return body["result"]
 
 
@@ -272,7 +275,7 @@ def main(argv=None):
     try:
         raw_path,report_path=args.capture_raw,args.capture_report
         require(raw_path.parent.resolve()==report_path.parent.resolve() and raw_path.parent.is_dir()
-                and raw_path!=report_path and not any(p.exists() or p.is_symlink() for p in (raw_path,report_path)),
+                and raw_path.resolve()!=report_path.resolve() and not any(p.exists() or p.is_symlink() for p in (raw_path,report_path)),
                 "fresh local staging paths required")
         raw,report=local_capture(args.campaign_id)
         with raw_path.open("xb") as f:
@@ -285,6 +288,13 @@ def main(argv=None):
             "raw_sha_a":hashlib.sha256(raw).hexdigest()[:32],"raw_sha_b":hashlib.sha256(raw).hexdigest()[32:],
             "report_sha_a":hashlib.sha256(report).hexdigest()[:32],"report_sha_b":hashlib.sha256(report).hexdigest()[32:]}))
         return 0
+    except DraftRejected as exc:
+        # All DraftRejected strings here are fixed local messages or numeric API codes.
+        print(json.dumps({"status":"blocked","reason":str(exc)[:160]}),file=sys.stderr)
+        return 2
+    except ModuleError as exc:
+        print(json.dumps({"status":"blocked","reason":exc.code}),file=sys.stderr)
+        return 2
     except Exception:
         print(json.dumps({"status":"blocked","reason":"capture failed; local diagnostic required; no retry"}),file=sys.stderr)
         return 2
