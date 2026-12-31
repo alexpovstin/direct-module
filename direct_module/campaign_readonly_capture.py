@@ -1,0 +1,274 @@
+"""Bound Direct read-only capture; API GET method only; never export credentials."""
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import httpx
+
+from .campaign_draft import API_BASE, _reject_duplicate_json_keys
+from .campaign_write import discover_account, require
+from .yandex_common import YandexTransport
+from .yandex_v5 import headers
+
+BASE = "Id Name Type Status State".split()
+CF = BASE + "StartDate EndDate StatusPayment StatusClarification SourceId Statistics Currency DailyBudget NegativeKeywords BlockedIps ExcludedSites TimeTargeting TimeZone".split()
+UF = "CounterIds Settings BiddingStrategy PriorityGoals TrackingParams AttributionModel PackageBiddingStrategy CanBeUsedAsPackageBiddingStrategySource NegativeKeywordSharedSetIds WeeklyBudgetRollover".split()
+GF = "Id Name CampaignId RegionIds RestrictedRegionIds NegativeKeywords NegativeKeywordSharedSetIds TrackingParams Status ServingStatus Type Subtype".split()
+KF = "Id Keyword State Status ServingStatus AdGroupId CampaignId Bid AutotargetingSearchBidIsAuto ContextBid StrategyPriority UserParam1 UserParam2 Productivity StatisticsSearch StatisticsNetwork AutotargetingCategories".split()
+AF = "Id CampaignId AdGroupId Status State StatusClarification AdCategories AgeLabel Type Subtype".split()
+RF = "Titles Texts Href DisplayDomain DisplayUrlPath AdImages SitelinkSetId DisplayUrlPathModeration SitelinksModeration AdExtensions VideoExtensions PriceExtension BusinessId ErirAdDescription".split()
+TF = "Id AdGroupId CampaignId RetargetingListId InterestId ContextBid StrategyPriority State".split()
+LF = ["Id", "Sitelinks"]
+XF = "Id Type Status StatusClarification Associated".split()
+IF = "AdImageHash Name Type Subtype Associated".split()
+SERVICES = {"clients":"Clients","campaigns":"Campaigns","adgroups":"AdGroups","keywords":"Keywords","ads":"Ads",
+            "audiencetargets":"AudienceTargets","retargetinglists":"RetargetingLists","sitelinks":"SitelinksSets",
+            "adextensions":"AdExtensions","adimages":"AdImages"}
+LIMIT = 100
+MAX_BYTES = 10_000_000
+
+
+def pos(x):
+    return type(x) is int and 0 < x < 2**63
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+class ReadApi:
+    synthetic = False
+
+    def __init__(self, http, token, login):
+        self.transport, self.token, self.login = YandexTransport(http), token, login
+
+    def get(self, service, params):
+        require(service in SERVICES and isinstance(params, dict), "unapproved read endpoint")
+        if service != "clients":
+            criteria = params.get("SelectionCriteria")
+            require(isinstance(criteria, dict) and any(isinstance(v,list) and v for v in criteria.values()),
+                    "unbounded read rejected")
+        response = self.transport.post(API_BASE + service, headers=headers(self.token,self.login),
+                                       json={"method":"get","params":params})
+        require(response.is_success, "HTTP read failed")
+        body = json.loads(response.content, object_pairs_hook=_reject_duplicate_json_keys)
+        require(isinstance(body,dict) and "error" not in body and isinstance(body.get("result"),dict),
+                "API read failed")
+        return body["result"]
+
+
+def paged(api, service, params, key="Id"):
+    out, seen, offset = [], set(), 0
+    for _ in range(100):
+        result = api.get(service, {**params,"Page":{"Limit":LIMIT,"Offset":offset}})
+        rows = result.get(SERVICES[service]) if isinstance(result,dict) else None
+        require(isinstance(rows,list) and len(rows) <= LIMIT, "invalid response page")
+        for r in rows:
+            require(isinstance(r,dict), "invalid entity")
+            val = r.get(key)
+            require((pos(val) if key == "Id" else isinstance(val,str) and bool(val))
+                    and val not in seen, "missing or duplicate entity key")
+            seen.add(val)
+            out.append(r)
+        if "LimitedBy" not in result:
+            return out
+        nxt = result["LimitedBy"]
+        require(type(nxt) is int and rows and nxt == offset + len(rows), "invalid pagination offset")
+        offset = nxt
+    require(False, "pagination cap reached")
+
+
+def field_value(row, path):
+    cur = row
+    for key in path.split("."):
+        if not isinstance(cur,dict) or key not in cur:
+            return "missing"
+        cur = cur[key]
+        if cur is None:
+            return "null"
+    return "present"
+
+
+def coverage(rows, fields, *, status="complete", unsupported=()):
+    wanted = sorted(set(fields) | set(unsupported))
+    result = {"status":status,"requested":wanted,"present":[],"null":[],"missing":[],"unsupported":[]}
+    for path in wanted:
+        if path in unsupported:
+            result["unsupported"].append(path)
+        else:
+            flags = {field_value(r,path) for r in rows} or {"missing"}
+            for flag in flags:
+                result[flag].append(path)
+    return result
+
+
+def linked(rows, children, *, optional=False):
+    for row in rows:
+        require(pos(row.get("CampaignId")) and row["CampaignId"] in children, "foreign campaign")
+        if optional:
+            continue
+        require(pos(row.get("AdGroupId")) and children[row["CampaignId"]] and
+                row["AdGroupId"] in children[row["CampaignId"]], "foreign group")
+
+
+def refs(ads, field, kind):
+    result, known = set(), True
+    for row in ads:
+        ad = row.get("ResponsiveAd")
+        if not isinstance(ad,dict) or field not in ad:
+            known = False
+            continue
+        val = ad[field]
+        if val is None:
+            continue
+        if kind == "single":
+            require(pos(val), "malformed linked ID")
+            result.add(val)
+        else:
+            if kind == "image":
+                require(isinstance(val,dict) and isinstance(val.get("Items"),list), "malformed linked images")
+                val = val["Items"]
+            require(isinstance(val,list), "malformed linked rows")
+            for item in val:
+                require(isinstance(item,dict), "malformed linked item")
+                if kind == "callout" and item.get("Type") != "CALLOUT":
+                    known = False
+                    continue
+                value = item.get("ImageHash" if kind == "image" else "AdExtensionId")
+                require((isinstance(value,str) and bool(value)) if kind == "image" else pos(value),
+                        "malformed linked entity key")
+                result.add(value)
+    return sorted(result),known
+
+
+def optional(api, service, selection, ids, fields, known, extra=None, key="Id", paths=()):
+    req = list(fields)+list(paths)
+    if not ids:
+        return [],coverage([],req,status="not_applicable" if known else "unsupported",
+                           unsupported=() if known else req)
+    rows = paged(api,service,{"SelectionCriteria":{selection:ids},"FieldNames":fields,**(extra or {})},key)
+    require(set(r[key] for r in rows) == set(ids),"linked entity incomplete or foreign")
+    return rows,coverage(rows,req,status="complete" if known else "unsupported")
+
+
+def capture(api, ids, target, expected_login):
+    require(len(ids)==3 and len(set(ids))==3 and all(pos(x) for x in ids), "three unique campaign IDs required")
+    require(set(target)=={"organization_id","account_id","client_id"} and all(pos(x) for x in target.values()),
+            "invalid target")
+    client = api.get("clients",{"FieldNames":["ClientId","Login","Archived"]})
+    rows = client.get("Clients")
+    require(isinstance(rows,list) and len(rows)==1 and rows[0].get("ClientId")==target["client_id"]
+            and str(rows[0].get("Login","")).casefold()==expected_login.casefold()
+            and rows[0].get("Archived")=="NO", "remote client mismatch")
+    select = {"CampaignIds":ids}
+    c = paged(api,"campaigns",{"SelectionCriteria":{"Ids":ids},"FieldNames":CF,
+        "UnifiedCampaignFieldNames":UF,
+        "UnifiedCampaignSearchStrategyPlacementTypesFieldNames":["SearchResults","ProductGallery","DynamicPlaces","Maps","SearchOrganizationList"]})
+    require({r["Id"] for r in c}==set(ids),"missing/foreign campaign")
+    c.sort(key=lambda r:r["Id"])
+    for row in c:
+        require(all(isinstance(row.get(k),str) and row[k] for k in BASE if k!="Id")
+            and row["Type"]=="UNIFIED_CAMPAIGN" and row["Status"]=="DRAFT" and row["State"]=="OFF",
+            "campaign not inactive EPK draft")
+    g = paged(api,"adgroups",{"SelectionCriteria":select,"FieldNames":GF,
+        "UnifiedAdGroupFieldNames":["OfferRetargeting"]})
+    children = {i:set() for i in ids}
+    for row in g:
+        require(pos(row.get("CampaignId")) and row["CampaignId"] in children,"foreign group")
+        children[row["CampaignId"]].add(row["Id"])
+    require(all(children.values()),"missing campaign groups")
+    k = paged(api,"keywords",{"SelectionCriteria":select,"FieldNames":KF,
+        "AutotargetingSettingsCategoriesFieldNames":["Exact","Narrow","Alternative","Accessory","Broader"],
+        "AutotargetingSettingsBrandOptionsFieldNames":["WithoutBrands","WithAdvertiserBrand","WithCompetitorsBrand"]})
+    a = paged(api,"ads",{"SelectionCriteria":select,"FieldNames":AF,"ResponsiveAdFieldNames":RF})
+    linked(k,children)
+    linked(a,children)
+    require(k and a and {r["AdGroupId"] for r in a}==set().union(*children.values()),
+        "required children absent")
+    t = paged(api,"audiencetargets",{"SelectionCriteria":select,"FieldNames":TF})
+    linked(t,children)
+    l, lk = refs(a,"SitelinkSetId","single")
+    x, xk = refs(a,"AdExtensions","callout")
+    i, ik = refs(a,"AdImages","image")
+    links, lc = optional(api,"sitelinks","Ids",l,LF,lk)
+    calls, xc = optional(api,"adextensions","Ids",x,XF,xk,{"CalloutFieldNames":["CalloutText"]},paths=["Callout.CalloutText"])
+    imgs, ic = optional(api,"adimages","AdImageHashes",i,IF,ik,key="AdImageHash")
+    retids = sorted({r["RetargetingListId"] for r in t if pos(r.get("RetargetingListId"))})
+    retfields = "Id Type Name Description Rules IsAvailable Scope AvailableForTargetsInAdGroupTypes".split()
+    ret, _ = optional(api,"retargetinglists","Ids",retids,retfields,True)
+    raw = {"campaigns":c,"adgroups":g,"keywords":k,"ads":a,"targeting":t,
+            "sitelinks":links,"callouts":calls,"adimages":imgs,"retargetinglists":ret}
+    raw_bytes = encode(raw)
+    report = {"schema_version":1,"source":"synthetic" if api.synthetic else "actual_api_readonly",
+        "target":target,"campaigns":[{key:r[key] for key in BASE} for r in c],
+        "services":{
+            "campaigns":coverage(c,CF+["UnifiedCampaign."+f for f in UF]),
+            "adgroups":coverage(g,GF+["UnifiedAdGroup.OfferRetargeting"]),
+            "keywords":coverage(k,KF+["AutotargetingCategories.Categories","AutotargetingCategories.BrandOptions"]),
+            "ads":coverage(a,AF+["ResponsiveAd."+f for f in RF]),
+            "targeting":coverage(t,TF,unsupported=["NativeMapHOME","NativeMapCoordinates","NativeMapRadius"]),
+            "sitelinks":lc,"callouts":xc,"adimages":ic},
+        "raw_sha256":hashlib.sha256(raw_bytes).hexdigest()}
+    report_bytes = encode(report)
+    require(max(len(raw_bytes),len(report_bytes))<=MAX_BYTES,"capture exceeds byte limit")
+    return raw_bytes,report_bytes
+
+
+def local_capture(ids):
+    from sqlalchemy.orm import Session
+    from .catalog import require_grant, require_row
+    from .config import Settings
+    from .db import open_engine
+    from .models import Account, Connection
+    from .secrets import EncryptedSecrets
+    require(sys.platform=="win32","local Windows required")
+    settings=Settings.from_env()
+    engine=open_engine(settings.database,read_only=True)
+    try:
+        with Session(engine) as session,httpx.Client(timeout=12,follow_redirects=False) as http:
+            match=discover_account(session)
+            require(not isinstance(match,dict),"unique local client required")
+            org_id,account_id,client_id=match
+            require_grant(session,"local","get_spending",account_id)
+            account=require_row(session,Account,account_id)
+            require(account.organization_id==org_id and account.yandex_client_id==client_id
+                    and account.route in {"own","agency"},"local target mismatch")
+            connection=require_row(session,Connection,account.connection_id)
+            token=EncryptedSecrets(settings.master_key).decrypt(connection.token_ciphertext)
+            api=ReadApi(http,token,None if account.route=="own" else account.login)
+            return capture(api,ids,dict(organization_id=org_id,account_id=account_id,client_id=client_id),account.login)
+    finally:
+        engine.dispose()
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description="Three explicit Direct campaign drafts; read-only")
+    p.add_argument("--campaign-id",type=int,action="append",required=True)
+    p.add_argument("--capture-raw",type=Path,required=True)
+    p.add_argument("--capture-report",type=Path,required=True)
+    args=p.parse_args(argv)
+    try:
+        raw_path,report_path=args.capture_raw,args.capture_report
+        require(raw_path.parent.resolve()==report_path.parent.resolve() and raw_path.parent.is_dir()
+                and raw_path!=report_path and not any(p.exists() or p.is_symlink() for p in (raw_path,report_path)),
+                "fresh local staging paths required")
+        raw,report=local_capture(args.campaign_id)
+        with raw_path.open("xb") as f:
+            f.write(raw)
+        with report_path.open("xb") as f:
+            f.write(report)
+        payload=json.loads(raw)
+        print(json.dumps({"status":"captured_readonly","campaigns":len(payload["campaigns"]),
+            "groups":len(payload["adgroups"]),"keywords":len(payload["keywords"]),"ads":len(payload["ads"]),
+            "raw_sha_a":hashlib.sha256(raw).hexdigest()[:32],"raw_sha_b":hashlib.sha256(raw).hexdigest()[32:],
+            "report_sha_a":hashlib.sha256(report).hexdigest()[:32],"report_sha_b":hashlib.sha256(report).hexdigest()[32:]}))
+        return 0
+    except Exception:
+        print(json.dumps({"status":"blocked","reason":"capture failed; local diagnostic required; no retry"}),file=sys.stderr)
+        return 2
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
