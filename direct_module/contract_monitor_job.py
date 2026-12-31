@@ -24,7 +24,6 @@ from .contract_monitor import (
     days,
 )
 
-
 if TYPE_CHECKING:
     from .report_snapshot import ReportSnapshot
 

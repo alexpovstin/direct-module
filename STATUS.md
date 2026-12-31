@@ -381,3 +381,8 @@ https://github.com/alexpovstin/Cloud-Dispatcher/issues/12#issuecomment-825458941
   корректировки и отказы без сетевых обращений. CI этой версии проверяется отдельно.
 - Прикладной тест, живой API, Telegram, Railway, рабочая БД, бюджет и расписание
   не изменялись. Следующий шаг: согласовать тестовую приёмку и read-only источник.
+
+- Первая опубликованная ревизия `9b7baa91cb381f0087d65b40b97b7ff234337466`:
+  GitHub Linux PR — 154 passed / 1 Windows-only DPAPI skip, миграции и схема
+  прошли; Ruff отклонил лишнюю пустую строку в импортах. Исправление I001
+  не меняет поведение; новый SHA сверить по [Draft PR #17](https://github.com/alexpovstin/direct-module/pull/17).
