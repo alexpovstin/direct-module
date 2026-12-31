@@ -294,6 +294,7 @@ def test_campaign_mindmap_review(local_panel):
     expect(page.locator(".node.search.plan")).to_have_count(1)
     expect(page.locator(".node button")).to_have_count(0)
     expect(page.locator('[data-id="root"] .exp')).to_have_count(0)
+    expect(page.locator('[data-id="c-0"] .exp')).to_have_text("+")
 
     def camera():
         return page.evaluate("() => [scale, pan.x, pan.y]")
@@ -307,8 +308,17 @@ def test_campaign_mindmap_review(local_panel):
 
     double_node("root")
     expect(page.locator(".node")).to_have_count(5)
+    before = camera()
+    page.locator('[data-id="c-0"] .exp').click()
+    expect(page.locator('[data-id="g-0-0"]')).to_have_count(1)
+    expect(page.locator('[data-id="c-0"] .exp')).to_have_count(0)
+    assert camera() == before
+    double_node("c-0")
+    expect(page.locator('[data-id="c-0"] .exp')).to_have_text("+")
+    expect(page.locator('[data-id="g-0-0"]')).to_have_count(0)
     double_node("c-0")
     expect(page.locator('[data-id="g-0-0"]')).to_have_count(1)
+    expect(page.locator('[data-id="c-0"] .exp')).to_have_count(0)
     for node in ("g-0-0", "g-0-0-ads", "a-0-0-0", "a-0-0-0-creative"):
         double_node(node)
     page.locator("#fit").click()
@@ -330,6 +340,8 @@ def test_campaign_mindmap_review(local_panel):
     page.locator("#closeGallery").click()
     page.locator("#fold").click()
     expect(page.locator(".node")).to_have_count(5)
+    assert page.evaluate("""() => [...document.querySelectorAll(".node")].every(node => getComputedStyle(node).borderWidth==="0px")""")
+    assert page.locator("#rings circle").count() >= 4
     page.locator("#importPackage").set_input_files({
         "name": "invalid.json", "mimeType": "application/json",
         "buffer": b'{"schema_version":2}',

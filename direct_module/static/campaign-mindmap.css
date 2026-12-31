@@ -20,3 +20,20 @@
 #detail{position:fixed;right:auto;bottom:auto;left:8px;top:8px;width:min(380px,calc(100vw - 16px));max-height:48vh;overflow:auto;z-index:18;border-radius:12px;padding:12px;touch-action:pan-y;box-shadow:0 9px 28px #173a5155}
 #detail h2{font-size:20px;margin:6px 0}#detail p{font-size:14px}#detail img{max-height:35vh;object-fit:contain}
 @media(max-width:700px){#detail{width:min(350px,calc(100vw - 16px));right:auto;bottom:auto;max-height:45vh}}
+
+/* v12: one SVG screen-space ring, no conflicting left-border fragments. */
+#rings{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:2}
+.node,.node.root,.node.actual,.node.plan,.node.info,.node.unknown,.node.image,.node.rsy,.node.search{border:0!important}
+.node.rsy{background:#fff0f1;color:#81303b}.node.search{background:#eaf3ff;color:#214a82}
+.node.rsy.plan{background:#fff6e8}.node.search.plan{background:#f5f2e7}
+.node .label{font-size:calc(var(--label-size)*.66);font-weight:650;line-height:1.05;max-width:90%;margin-top:4px}
+.node.actual .label{color:#14756a}.node.plan .label{color:#976419}.node.unknown .label{color:#697987}
+.node h2{word-break:normal;overflow-wrap:normal;hyphens:none;max-width:92%;line-height:1.12;max-height:3.36em;-webkit-line-clamp:3}
+.node.compact-node h2{-webkit-line-clamp:2;max-height:2.24em}
+.node.compact-node .label{display:none}
+.node.tiny-node h2,.node.tiny-node .label{display:none}
+.node .exp{pointer-events:auto!important;cursor:pointer;z-index:3;touch-action:none}
+.node .exp:focus-visible{outline:2px solid #3099d5;outline-offset:2px}
+#edges path{stroke-width:2!important;stroke-dasharray:none}
+#edges path.plan{stroke-dasharray:6 5!important}
+#edges path.rsy{stroke:#d36974}#edges path.search{stroke:#6498d9}
