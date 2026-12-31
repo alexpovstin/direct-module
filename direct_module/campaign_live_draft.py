@@ -22,9 +22,11 @@ from .campaign_draft import (
     MAX_PACKAGE_BYTES,
     DraftRejected,
     PreviewPolicy,
+    SingleSearchPackage,
     _canonical,
     _reject_duplicate_json_keys,
     load_package,
+    load_single_package,
 )
 from .campaign_write import CLIENT_FIELDS, FIELDS, _resolve, check_target, require, stage
 from .errors import ModuleError
@@ -34,6 +36,8 @@ from .yandex_v5 import headers
 APP_ID = 0x444D4C44  # separate journal ID
 JOURNAL = "campaign-live-draft-journal.sqlite3"
 CONFIRM = "CREATE DRAFT ONLY"
+SINGLE_CONFIRM = "CREATE ONE SEARCH DRAFT ONLY"
+SINGLE_JOURNAL = "campaign-single-search-journal.sqlite3"
 AUTO = {"Categories": {"Exact": "YES", "Narrow": "NO", "Alternative": "NO", "Accessory": "NO", "Broader": "NO"},
         "BrandOptions": {"WithoutBrands": "YES", "WithAdvertiserBrand": "YES", "WithCompetitorsBrand": "NO"}}
 
@@ -45,10 +49,22 @@ def plan_for(package, policy, client_id, image_hashes, negatives, region_names):
             "confirm exact names for all selected region IDs")
     require(all(len(g.ads) <= 3 for c in package.campaigns for g in c.groups),
             "maximum three nonarchived ResponsiveAds per group")
-    require(len({c.name for c in package.campaigns}) == 2, "distinct campaign names required")
+    single = isinstance(package, SingleSearchPackage)
+    require(len({c.name for c in package.campaigns}) == (1 if single else 2), "distinct campaign names required")
+    if single:
+        require(policy.region_ids == frozenset({172}) and policy.vat_bps == 2200
+                and region_names == {"172": "Уфа"} and image_hashes == {},
+                "single Search requires exact Ufa and VAT 22%, no image")
+        phrases = negatives[package.campaigns[0].groups[0].group_id]
+        require(len(phrases) == 10 and len({" ".join(p.casefold().split()) for p in phrases}) == 10,
+                "single Search requires ten reviewed distinct negative phrases")
+        p["expected_existing_campaigns"] = [c.model_dump(mode="json") for c in package.existing_campaigns]
+        p["accept_dynamic_places"] = True
     groups = {g.group_id: c.channel for c in package.campaigns for g in c.groups}
     for op in p["operations"]:
         item = op["body_template"]["params"][FIELDS[op["service"]]][0]
+        if single and op["service"] == "campaigns":
+            item["UnifiedCampaign"]["BiddingStrategy"]["Search"]["PlacementTypes"]["DynamicPlaces"] = "YES"
         if op["service"] == "ads":
             old = item.pop("TextAd")
             responsive = {"Titles": [old["Title"]], "Texts": [old["Text"]], "Href": old["Href"]}
@@ -57,7 +73,7 @@ def plan_for(package, policy, client_id, image_hashes, negatives, region_names):
             item["ResponsiveAd"] = responsive
         if op["service"] == "adgroups":
             op["autotargeting"] = groups[op["key"].split(":", 1)[1]]
-    p["mode"] = "draft_only_review"
+    p["mode"] = "single_search_draft_review" if single else "draft_only_review"
     p["region_names"] = region_names
     p["allowed_write_methods"] = ["campaigns.add", "adgroups.add", "keywords.add", "ads.add",
                                   "keywords.update: ONLY new group's ---autotargeting"]
@@ -66,6 +82,57 @@ def plan_for(package, policy, client_id, image_hashes, negatives, region_names):
     del p["plan_sha256"]
     p["plan_sha256"] = hashlib.sha256(_canonical(p)).hexdigest()
     return p
+
+
+CAPTURE_SERVICES = {"campaigns", "adgroups", "keywords", "ads", "targeting", "sitelinks", "callouts", "adimages"}
+MAX_CAPTURE = 10_000_000
+
+
+def validate_capture(package, client_id, report_bytes, raw_bytes, *, actual=False):
+    """Tie an independently reviewed read-only snapshot and coverage report to the plan."""
+    require(isinstance(report_bytes, bytes) and 0 < len(report_bytes) <= MAX_CAPTURE
+            and isinstance(raw_bytes, bytes) and 0 < len(raw_bytes) <= MAX_CAPTURE,
+            "capture evidence missing or too large")
+    require(hashlib.sha256(report_bytes).hexdigest() == package.capture_review_sha256,
+            "capture review hash mismatch")
+    report = json.loads(report_bytes, object_pairs_hook=_reject_duplicate_json_keys)
+    require(set(report) == {"schema_version", "source", "target", "campaigns", "services", "raw_sha256"}
+            and report["schema_version"] == 1
+            and report["source"] in {"synthetic", "actual_api_readonly"}
+            and (not actual or report["source"] == "actual_api_readonly"),
+            "capture review source invalid")
+    require(report["target"] == {"organization_id": package.organization_id,
+            "account_id": package.account_id, "client_id": client_id}, "capture target mismatch")
+    expected = [c.model_dump(mode="json") for c in package.existing_campaigns]
+    require(report["campaigns"] == expected, "capture campaign metadata mismatch")
+    require(report["raw_sha256"] == hashlib.sha256(raw_bytes).hexdigest(), "raw capture hash mismatch")
+    raw = json.loads(raw_bytes, object_pairs_hook=_reject_duplicate_json_keys)
+    require(isinstance(raw, dict) and isinstance(raw.get("campaigns"), list)
+            and all(isinstance(row, dict) for row in raw["campaigns"])
+            and len(raw["campaigns"]) == len(expected), "raw campaign capture invalid")
+    raw_by_id = {row.get("Id"): row for row in raw["campaigns"]}
+    require(all(all(raw_by_id.get(row["Id"], {}).get(k) == v for k, v in row.items())
+                for row in expected), "raw campaign metadata mismatch")
+    services = report["services"]
+    require(isinstance(services, dict) and set(services) == CAPTURE_SERVICES,
+            "capture service coverage missing")
+    for service, coverage in services.items():
+        fields = {"status", "requested", "present", "null", "missing", "unsupported"}
+        require(isinstance(coverage, dict) and set(coverage) == fields
+                and coverage["status"] in {"complete", "not_applicable", "unsupported"},
+                "capture coverage invalid")
+        for field in fields - {"status"}:
+            values = coverage[field]
+            require(isinstance(values, list) and all(isinstance(v, str) and 0 < len(v) <= 150 for v in values),
+                    "capture field coverage invalid")
+        requested = set(coverage["requested"])
+        observed = set(coverage["present"] + coverage["null"] + coverage["missing"] + coverage["unsupported"])
+        require(requested == observed, "capture requested fields not accounted for")
+        if service in {"campaigns", "adgroups", "keywords", "ads"}:
+            require(coverage["status"] == "complete" and "Id" in coverage["present"],
+                    "required entity capture incomplete")
+    require(set(expected[0]) <= set(services["campaigns"]["present"]), "campaign metadata not reported")
+    return report["source"]
 
 
 class DraftApi:
@@ -135,9 +202,10 @@ class DraftApi:
         require(all(geo.get(i) == n for i, n in plan["region_names"].items()), "region name/ID mismatch")
         require(any(r.get("TimeZone") == "Asia/Yekaterinburg" for r in dictionaries.get("TimeZones", [])), "time zone missing")
         hashes = sorted(set(plan["image_hashes"].values()))
-        actual = self.rows("adimages", {"SelectionCriteria": {"AdImageHashes": hashes}, "FieldNames": ["AdImageHash", "Type"]})
-        require({r.get("AdImageHash") for r in actual if r.get("Type") in {"REGULAR", "WIDE"}} == set(hashes)
-                and len(actual) == len(hashes), "reviewed account image hashes missing or invalid")
+        if hashes:
+            actual = self.rows("adimages", {"SelectionCriteria": {"AdImageHashes": hashes}, "FieldNames": ["AdImageHash", "Type"]})
+            require({r.get("AdImageHash") for r in actual if r.get("Type") in {"REGULAR", "WIDE"}} == set(hashes)
+                    and len(actual) == len(hashes), "reviewed account image hashes missing or invalid")
 
     def mutate(self, service, method, body):
         result = self.call(service, method, body["params"])
@@ -210,8 +278,8 @@ class DraftApi:
                     "responsive ad draft or content mismatch")
 
 
-def _journal(path):
-    require(path.name == JOURNAL and not path.is_symlink(), "use dedicated journal")
+def _journal(path, *, single=False):
+    require(path.name == (SINGLE_JOURNAL if single else JOURNAL) and not path.is_symlink(), "use dedicated journal")
     if path.exists():
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             require(db.execute("PRAGMA application_id").fetchone()[0] == APP_ID and db.execute("PRAGMA user_version").fetchone()[0] == 1, "foreign journal")
@@ -227,24 +295,52 @@ def _journal(path):
     return db
 
 
-def execute(package, policy, client_id, image_hashes, negatives, region_names, *, api, journal_path, confirm_hash, confirm):
+def _check_existing_campaigns(registered, expected_campaigns):
+    require(all(type(r.get("Id")) is int and isinstance(r.get("Name"), str) for r in registered)
+            and len({r["Id"] for r in registered}) == len(registered), "invalid campaign catalog")
+    by_id = {r["Id"]: r for r in registered}
+    for expected in expected_campaigns:
+        require(all(by_id.get(expected["Id"], {}).get(k) == v for k, v in expected.items()),
+                "reviewed existing campaign changed; stop")
+
+
+def execute(package, policy, client_id, image_hashes, negatives, region_names, *, api, journal_path, confirm_hash, confirm, capture=None):
     p = plan_for(package, policy, client_id, image_hashes, negatives, region_names)
-    require(confirm == CONFIRM and confirm_hash == p["plan_sha256"] and api.client_id == client_id, "separate exact approval required")
+    single = isinstance(package, SingleSearchPackage)
+    require(confirm == (SINGLE_CONFIRM if single else CONFIRM) and confirm_hash == p["plan_sha256"] and api.client_id == client_id, "separate exact approval required")
+    if single:
+        require(isinstance(capture, tuple) and len(capture) == 2, "capture evidence required")
+        validate_capture(package, client_id, *capture)
     api.preflight(p, policy)
     ids = {f"image_asset:{key}": val for key, val in image_hashes.items()}
     campaigns = {}
     objects = []
     autos = []
-    with closing(_journal(journal_path)) as db:
+    with closing(_journal(journal_path, single=single)) as db:
         current = db.execute("SELECT op,plan,state,remote_id FROM ops WHERE client=?", (client_id,)).fetchall()
         require(all(row[1] == confirm_hash and row[2] == "verified" for row in current), "prior plan or uncertainty; no replay")
         existing = {r[0]: r[3] for r in current}
         # Before mutation: read only names and IDs of this target's campaigns to prevent manual/other journal duplicates.
-        registered = api.rows("campaigns", {"SelectionCriteria": {}, "FieldNames": ["Id", "Name"]})
+        registered = api.rows("campaigns", {"SelectionCriteria": {},
+            "FieldNames": ["Id", "Name", "Type", "Status", "State"] if single else ["Id", "Name"]})
+        if single:
+            _check_existing_campaigns(registered, p["expected_existing_campaigns"])
+            restrictions = api.one(api.rows("clients", {"FieldNames": ["ClientId", "Restrictions"]}))
+            require(restrictions.get("ClientId") == client_id, "quota account mismatch")
+            limits = restrictions.get("Restrictions", [])
+            for element, needed in {
+                "CAMPAIGNS_TOTAL_PER_CLIENT": len(registered) + 1,
+                "CAMPAIGNS_UNARCHIVED_PER_CLIENT": sum(r.get("State") != "ARCHIVED" for r in registered) + 1,
+                "ADGROUPS_TOTAL_PER_CAMPAIGN": 1,
+                "ADS_TOTAL_PER_ADGROUP": 1,
+                "KEYWORDS_TOTAL_PER_ADGROUP": 9,
+            }.items():
+                quota = api.one([r for r in limits if r.get("Element") == element]).get("Value")
+                require(type(quota) is int and quota >= needed, "quota not confirmed")
         for op in p["operations"]:
             if op["service"] == "campaigns":
                 name = op["body_template"]["params"]["Campaigns"][0]["Name"]
-                require(all(r.get("Name") != name or r.get("Id") == existing.get(op["key"]) for r in registered), "campaign name already exists; no duplicate add")
+                require(all((r.get("Name", "").casefold().strip() != name.casefold().strip() if single else r.get("Name") != name) or r.get("Id") == existing.get(op["key"]) for r in registered), "campaign name already exists; no duplicate add")
 
         def perform(key, service, method, body, verify):
             db.execute("BEGIN IMMEDIATE")
@@ -302,6 +398,9 @@ def execute(package, policy, client_id, image_hashes, negatives, region_names, *
                     "final autotarget state mismatch")
         for rid, item in campaigns.items():
             api.campaign(rid, item)
+        if single:
+            _check_existing_campaigns(api.rows("campaigns", {"SelectionCriteria": {},
+                "FieldNames": ["Id", "Name", "Type", "Status", "State"]}), p["expected_existing_campaigns"])
     return {"status": "draft_verified", "operations": len(ids) - len(image_hashes), "moderation_calls": 0, "start_calls": 0}
 
 
@@ -332,18 +431,22 @@ def local_api(organization_id, account_id, client_id, api_class=DraftApi):
         engine.dispose()
 
 
-def local_apply(package, policy, args, image_hashes, negatives, region_names):
-    require(args.confirm == CONFIRM and args.confirm_plan_sha256 == plan_for(package, policy, args.client_id, image_hashes, negatives, region_names)["plan_sha256"], "exact review approval required")
+def local_apply(package, policy, args, image_hashes, negatives, region_names, capture=None):
+    single = isinstance(package, SingleSearchPackage)
+    require(args.confirm == (SINGLE_CONFIRM if single else CONFIRM) and args.confirm_plan_sha256 == plan_for(package, policy, args.client_id, image_hashes, negatives, region_names)["plan_sha256"], "exact review approval required")
     require(not policy.landing_host.endswith((".invalid", ".example", ".test", ".localhost")) and
             not policy.landing_host.startswith("example."), "placeholder domain forbidden")
+    if single:
+        require(capture is not None, "actual capture evidence required")
+        validate_capture(package, args.client_id, *capture, actual=True)
     with local_api(policy.organization_id, policy.account_id, args.client_id) as (api, db_path):
         return execute(package, policy, args.client_id, image_hashes, negatives, region_names, api=api,
-                       journal_path=db_path.with_name(JOURNAL), confirm_hash=args.confirm_plan_sha256, confirm=args.confirm)
+                       journal_path=db_path.with_name(SINGLE_JOURNAL if single else JOURNAL), confirm_hash=args.confirm_plan_sha256, confirm=args.confirm, capture=capture)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Review or separately approve inactive drafts only")
-    parser.add_argument("mode", choices=["review", "apply"])
+    parser.add_argument("mode", choices=["review", "apply", "review-single", "apply-single"])
     parser.add_argument("package", type=Path)
     parser.add_argument("--supplement", type=Path, required=True)
     parser.add_argument("--organization-id", required=True, type=int)
@@ -354,10 +457,12 @@ def main(argv=None):
     parser.add_argument("--vat-bps", type=int, required=True)
     parser.add_argument("--confirm-plan-sha256")
     parser.add_argument("--confirm")
+    parser.add_argument("--capture-report", type=Path)
+    parser.add_argument("--capture-raw", type=Path)
     args = parser.parse_args(argv)
     try:
         with args.package.open("rb") as handle:
-            package = load_package(handle.read(MAX_PACKAGE_BYTES + 1))
+            package = (load_single_package if args.mode.endswith("-single") else load_package)(handle.read(MAX_PACKAGE_BYTES + 1))
         with args.supplement.open("rb") as handle:
             raw = handle.read(MAX_PACKAGE_BYTES + 1)
         require(len(raw) <= MAX_PACKAGE_BYTES, "supplement exceeds size limit")
@@ -366,7 +471,16 @@ def main(argv=None):
         policy = PreviewPolicy(args.organization_id, args.account_id, frozenset(args.region_id), args.landing_host,
                                args.vat_bps, datetime.now(ZoneInfo("Europe/Moscow")).date())
         values = (supplement["image_hashes"], supplement["negative_phrases"], supplement["region_names"])
-        result = plan_for(package, policy, args.client_id, *values) if args.mode == "review" else local_apply(package, policy, args, *values)
+        capture = None
+        if isinstance(package, SingleSearchPackage):
+            require(args.capture_report is not None and args.capture_raw is not None, "capture evidence required")
+            with args.capture_report.open("rb") as handle:
+                report_data = handle.read(MAX_CAPTURE + 1)
+            with args.capture_raw.open("rb") as handle:
+                raw_data = handle.read(MAX_CAPTURE + 1)
+            capture = (report_data, raw_data)
+            validate_capture(package, args.client_id, *capture, actual=args.mode == "apply-single")
+        result = plan_for(package, policy, args.client_id, *values) if args.mode.startswith("review") else local_apply(package, policy, args, *values, capture=capture)
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except DraftRejected as exc:

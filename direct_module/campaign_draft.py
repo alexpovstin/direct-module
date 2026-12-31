@@ -172,6 +172,52 @@ class CampaignPackage(StrictInput):
         return self
 
 
+class ExistingCampaign(StrictInput):
+    Id: Id
+    Name: Name
+    Type: Literal["UNIFIED_CAMPAIGN"]
+    Status: Literal["DRAFT", "ACCEPTED", "MODERATION", "REJECTED"]
+    State: Literal["OFF", "ON", "SUSPENDED", "ENDED"]
+
+
+class SingleSearchPackage(CampaignPackage):
+    """Separate, narrowly approved v2 contract; v1 remains exactly two campaigns."""
+
+    schema_version: Literal[2]
+    mode: Literal["single_search_draft_review"]
+    campaigns: list[CampaignDraft] = Field(min_length=1, max_length=1)
+    existing_campaigns: list[ExistingCampaign] = Field(min_length=3, max_length=3)
+    accept_dynamic_places: Literal[True]
+    capture_review_sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+    @model_validator(mode="after")
+    def validate_package(self):
+        campaign = self.campaigns[0]
+        if (campaign.channel != "search" or campaign.weekly_budget_gross_kopecks != 120_000
+                or len(campaign.groups) != 1):
+            raise ValueError("single Search requires one campaign/group and 1200 RUB incl. VAT")
+        group = campaign.groups[0]
+        if (group.region_ids != [172] or len(group.keywords) != 8 or len(group.ads) != 1
+                or group.ads[0].image_asset_id is not None):
+            raise ValueError("single Search requires Ufa, eight keywords, one text-only ResponsiveAd")
+        existing = self.existing_campaigns
+        if len({c.Id for c in existing}) != 3 or len({c.Name.casefold() for c in existing}) != 3:
+            raise ValueError("three distinct reviewed existing campaign IDs and names required")
+        if campaign.name.casefold() in {c.Name.casefold() for c in existing}:
+            raise ValueError("duplicate campaign name")
+        return self
+
+
+def load_single_package(raw: bytes) -> SingleSearchPackage:
+    if len(raw) > MAX_PACKAGE_BYTES:
+        raise DraftRejected("package exceeds size limit")
+    try:
+        json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
+        return SingleSearchPackage.model_validate_json(raw)
+    except (UnicodeError, RecursionError, json.JSONDecodeError) as exc:
+        raise DraftRejected("malformed JSON package") from exc
+
+
 @dataclass(frozen=True)
 class PreviewPolicy:
     """Independent local operator inputs; not supplied by an imported package."""

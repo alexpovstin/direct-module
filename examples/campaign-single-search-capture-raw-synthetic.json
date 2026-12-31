@@ -1,0 +1,26 @@
+{
+  "capture": "synthetic, no API calls",
+  "campaigns": [
+    {
+      "Id": 900010,
+      "Name": "ТЕСТ — существующая 0",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 900011,
+      "Name": "ТЕСТ — существующая 1",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 900012,
+      "Name": "ТЕСТ — существующая 2",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    }
+  ]
+}
