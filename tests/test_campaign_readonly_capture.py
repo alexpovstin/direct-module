@@ -6,6 +6,8 @@ import pytest
 
 from direct_module.campaign_draft import DraftRejected
 from direct_module.campaign_readonly_capture import (
+    RawJournal,
+    RawJournalFailure,
     ReadApi,
     capture,
     coverage,
@@ -162,3 +164,85 @@ def test_minimal_probe_stops_and_never_issues_writer_evidence():
     assert fake.calls[1][1]["FieldNames"]==["Id","Name","Type","Status","State"]
     assert fake.calls[2][1]["FieldNames"]==["Id","CampaignId"]
     assert fake.calls[-1][1]["SelectionCriteria"]=={"CampaignIds":IDS}
+
+
+def test_absent_optional_is_not_empty_and_images_continue():
+    class EmptyAudience(Fake):
+        def get(self,service,params):
+            if service=="audiencetargets":
+                self.calls.append((service,params))
+                return {}
+            return super().get(service,params)
+    f=EmptyAudience()
+    raw,report=capture(f,IDS,TARGET,"mock",expected_counts=(3,3,3))
+    d=json.loads(raw)
+    r=json.loads(report)
+    assert r["source"]=="synthetic"
+    assert d["targeting"] is None
+    assert r["services"]["targeting"]["status"]=="not_returned"
+    assert "Id" in r["services"]["targeting"]["missing"]
+    assert d["retargetinglists"] is None
+    assert r["services"]["adimages"]["status"]=="complete"
+    services=[c[0] for c in f.calls]
+    assert services.index("audiencetargets") < services.index("adimages")
+    assert "retargetinglists" not in services
+    assert f.calls[services.index("adimages")][1]["SelectionCriteria"]=={"AdImageHashes":["mock-hash"]}
+
+
+def test_explicit_empty_is_distinct():
+    raw,report=capture(Fake(),IDS,TARGET,"mock")
+    assert json.loads(raw)["targeting"]==[]
+    assert json.loads(report)["services"]["targeting"]["status"]=="complete"
+
+
+def test_foreign_optional_rejected_without_widening():
+    class ForeignAudience(Fake):
+        def get(self,service,params):
+            if service=="audiencetargets":
+                self.calls.append((service,params))
+                return {"AudienceTargets":[{"Id":777,"CampaignId":999,"AdGroupId":888,"RetargetingListId":999}]}
+            return super().get(service,params)
+    f=ForeignAudience()
+    raw,report=capture(f,IDS,TARGET,"mock")
+    assert json.loads(raw)["targeting"] is None
+    assert json.loads(report)["services"]["targeting"]["status"]=="unknown"
+    assert "retargetinglists" not in [c[0] for c in f.calls]
+    assert "adimages" in [c[0] for c in f.calls]
+
+
+def test_core_counts_fail_closed():
+    f=Fake()
+    with pytest.raises(DraftRejected,match="core counts"):
+        capture(f,IDS,TARGET,"mock",expected_counts=(5,37,5))
+    assert "audiencetargets" not in [c[0] for c in f.calls]
+
+
+def test_raw_journal_saves_original_before_failed_parse(tmp_path):
+    j=RawJournal(tmp_path/"journal")
+    raw=b'{"result":'
+    def responder(request):
+        return httpx.Response(200,content=raw)
+    with httpx.Client(transport=httpx.MockTransport(responder)) as client:
+        api=ReadApi(client,"synthetic-not-real",None,journal=j,campaign_ids=IDS)
+        # Test fixture only; no normalized report is produced.
+        with pytest.raises(DraftRejected,match="malformed JSON"):
+            api.get("campaigns",{"SelectionCriteria":{"Ids":IDS},"FieldNames":["Id"]})
+    stored=(j.path/"001-campaigns.response.bin").read_bytes()
+    meta=json.loads((j.path/"001-campaigns.meta.json").read_bytes())
+    assert stored==raw and meta["response_sha256"]==hashlib.sha256(raw).hexdigest()
+    assert meta["params"]=={"SelectionCriteria":{"Ids":IDS},"FieldNames":["Id"]}
+    assert "synthetic-not-real" not in json.dumps(meta)
+
+
+def test_failed_raw_journal_blocks_report():
+    class BrokenJournal:
+        def preserve(self,*args):
+            raise OSError("private-local-path")
+    def responder(request):
+        return httpx.Response(200,json={"result":{"Campaigns":[]}})
+    with httpx.Client(transport=httpx.MockTransport(responder)) as client:
+        api=ReadApi(client,"fake",None,journal=BrokenJournal(),campaign_ids=IDS)
+        with pytest.raises(RawJournalFailure,match="raw journal failed"):
+            api.get("campaigns",{"SelectionCriteria":{"Ids":IDS}})
+        with pytest.raises(DraftRejected,match="blocked"):
+            api.get("campaigns",{"SelectionCriteria":{"Ids":IDS}})
