@@ -788,3 +788,18 @@ def test_campaign_mindmap_is_local_read_only(module):
         assert client.get(f"/static/{asset}").status_code == 200
     assert client.post("/campaign-mindmap", json={}).status_code == 405
     assert not stub.calls
+
+
+def test_ad_preview_is_local_synthetic(module):
+    client, stub, _ = module
+    assert 'href="/ad-preview"' in client.get("/").text
+    page = client.get("/ad-preview")
+    assert page.status_code == 200
+    assert "ДЕМО" in page.text
+    assert "default-src 'self'" in page.headers["Content-Security-Policy"]
+    for asset in ("ad-preview.css", "ad-preview.js", "ad-preview-page.js",
+                  "ad-preview-fixtures.js", "ad-preview-home.svg",
+                  "ad-preview-truck.svg", "ad-preview-site.svg"):
+        assert client.get(f"/static/{asset}").status_code == 200
+    assert client.post("/ad-preview", json={}).status_code == 405
+    assert not stub.calls
