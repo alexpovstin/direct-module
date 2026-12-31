@@ -287,17 +287,38 @@ def test_frozen_snapshot_png_is_independent_of_source(tmp_path, monkeypatch):
 
 def test_campaign_mindmap_review(local_panel):
     page, _ = local_panel
+    page.set_viewport_size({"width": 1440, "height": 900})
     page.get_by_role("link", name="Карта кампаний").click()
     expect(page.locator(".node")).to_have_count(5)
     expect(page.locator(".node.rsy.actual")).to_have_count(2)
     expect(page.locator(".node.search.plan")).to_have_count(1)
-    for node in ("c-0", "g-0-0", "g-0-0-ads", "a-0-0-0", "a-0-0-0-creative"):
-        page.locator(f'[data-id="{node}"] .exp').evaluate("(el) => el.click()")
-    page.locator('[data-id="a-0-0-0-image"] button').first.evaluate("(el) => el.click()")
+    expect(page.locator(".node button")).to_have_count(0)
+    expect(page.locator('[data-id="root"] .exp')).to_have_count(0)
+
+    def camera():
+        return page.evaluate("() => [scale, pan.x, pan.y]")
+
+    def double_node(node):
+        page.locator("#fit").click()
+        before = camera()
+        page.locator(f'[data-id="{node}"]').dblclick(delay=25)
+        assert camera() == before
+        expect(page.locator("#detail")).not_to_be_visible()
+
+    double_node("root")
+    expect(page.locator(".node")).to_have_count(5)
+    double_node("c-0")
+    expect(page.locator('[data-id="g-0-0"]')).to_have_count(1)
+    for node in ("g-0-0", "g-0-0-ads", "a-0-0-0", "a-0-0-0-creative"):
+        double_node(node)
+    page.locator("#fit").click()
+    page.locator('[data-id="a-0-0-0-image"]').click()
+    expect(page.locator("#detail")).to_be_visible()
+    page.get_by_role("button", name="Форматы предпросмотра").click()
     expect(page.locator("#previewGallery")).to_be_visible()
     expect(page.locator(".preview-card")).to_have_count(9)
     page.locator("#closeGallery").click()
-    page.locator("#home").click()
+    page.locator("#fold").click()
     expect(page.locator(".node")).to_have_count(5)
     page.locator("#importPackage").set_input_files({
         "name": "invalid.json", "mimeType": "application/json",

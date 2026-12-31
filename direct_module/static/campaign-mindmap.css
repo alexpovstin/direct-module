@@ -8,3 +8,15 @@
 .import{font-size:13px;border:1px solid #c6d5de;border-radius:9px;padding:5px 8px;display:inline-flex;align-items:center;gap:6px;max-width:100%}.import input{width:125px;font:inherit}.import input:focus-visible{outline:2px solid #3982d8}#sourceStatus{font-size:12px;color:#364f62;max-width:100%;overflow-wrap:anywhere}header>a{color:#215f9c}.node.image{background:#f5f8fc} .node .label{max-width:145px}
 
 .node{-webkit-user-select:none;user-select:none;touch-action:none}.node:active,.node .pin:active{cursor:grabbing}.node img{cursor:grab}.node .label,.node .sub{pointer-events:none}.node .node-actions button{min-width:28px;min-height:26px}.node .pin{cursor:grab}
+
+/* v9: circles are the sole interaction targets, indicators are visual only. */
+.node,.node.root,.node.image{border-radius:50%;padding:calc(var(--diameter)*.075);overflow:visible;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;border:2px solid #aac3d4}
+.node:active{cursor:grabbing}.node h2,.node .label,.node .exp{pointer-events:none}
+.node h2{font-size:var(--label-size);line-height:1.13;max-width:90%;max-height:58%;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin:1px 3px}
+.node .label{font-size:calc(var(--label-size)*.58);max-width:88%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node .exp{position:absolute;width:calc(var(--diameter)*.382);height:calc(var(--diameter)*.382);border-radius:50%;background:#fdfeff;border:2px solid #8da9bb;display:flex;justify-content:center;align-items:center;transform:translate(-50%,-50%);font-size:calc(var(--diameter)*.20);font-weight:700;line-height:1;color:#26445d;box-shadow:0 2px 6px #16334818}
+.node.rsy{border-color:#d34755}.node.search{border-color:#4587d9}.node.plan{border-style:dashed}
+.node.image{background:#edf5f9}.node.root{background:#e4fbf2;border-color:#168a7d}
+#detail{position:fixed;right:auto;bottom:auto;left:8px;top:8px;width:min(380px,calc(100vw - 16px));max-height:48vh;overflow:auto;z-index:18;border-radius:12px;padding:12px;touch-action:pan-y;box-shadow:0 9px 28px #173a5155}
+#detail h2{font-size:20px;margin:6px 0}#detail p{font-size:14px}#detail img{max-height:35vh;object-fit:contain}
+@media(max-width:700px){#detail{width:min(350px,calc(100vw - 16px));right:auto;bottom:auto;max-height:45vh}}

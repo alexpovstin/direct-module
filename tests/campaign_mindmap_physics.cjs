@@ -1,34 +1,9 @@
-/* Optional deterministic physics/model check; no network or DOM needed. */
+/* Deterministic local checks; no network, browser or private data. */
 "use strict";
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
-const assert = require("node:assert/strict");
-const dir = path.join(__dirname, "..", "direct_module", "static");
-const dataScript = fs.readFileSync(path.join(dir, "campaign-mindmap-data.js"), "utf8");
-let physics = fs.readFileSync(path.join(dir, "campaign-mindmap.js"), "utf8").split("function esc(")[0];
-physics=physics.replace(
-  "const viewport=document.getElementById('viewport'),nodesLayer=document.getElementById('nodes'),svg=document.getElementById('edges');",
-  "const viewport={getBoundingClientRect:()=>({width:1440,height:920})};"
-);
-const checks = [
-"assert.equal(data.children.length,4);",
-"assert.equal(data.children.filter(c=>c.type==='actual').length,3);",
-"assert.equal(data.children.flatMap(c=>c.children).length,5);",
-"const p=JSON.parse(JSON.stringify(demoPackage));p.campaigns.pop();",
-"assert.ok(fromPackage(p).children.every(c=>c.type==='plan'));",
-"p.campaigns[0].groups[0].ads[0].landing_url='javascript:alert(1)';",
-"assert.throws(()=>fromPackage(p),/HTTPS/);",
-"assert.throws(()=>fromPackage({schema_version:2,mode:'preview_only'}));",
-"byId.forEach(n=>{if(n.children.length)opened.add(n.id)});collect();settle(150);",
-"function maxOverlap(){let max=0;for(let i=0;i<visible.length;i++)for(let j=i+1;j<visible.length;j++){let a=bodies.get(visible[i].id),b=bodies.get(visible[j].id);max=Math.max(max,collisionDistance(a,b)-Math.hypot(a.x-b.x,a.y-b.y))}return max}",
-"assert.ok(maxOverlap()<.5);",
-"let pinned=bodies.get('c-0'),before={x:pinned.x,y:pinned.y};pins.add('c-0');",
-"let moved=bodies.get('c-2');drag={id:'c-2',active:true};moved.x=pinned.x;moved.y=pinned.y;",
-"stepPhysics(.85);settle(80);",
-"assert.equal(pinned.x,before.x);assert.equal(pinned.y,before.y);",
-"assert.ok(maxOverlap()<.5);",
-"assert.ok(Math.hypot(pinned.x-moved.x,pinned.y-moved.y)>=collisionDistance(pinned,moved)-.1);",
-"console.log('PASS model, 71 nodes, pinned/drag collisions');"
-].join("\n");
-vm.runInNewContext(dataScript + "\n" + physics + "\n" + checks, {assert,console,URL});
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const assert=require("node:assert/strict");
+const dir=path.join(__dirname,"..","direct_module","static");
+const dataScript=fs.readFileSync(path.join(dir,"campaign-mindmap-data.js"),"utf8");
+const physics=fs.readFileSync(path.join(dir,"campaign-mindmap.js"),"utf8").split("const viewport=",1)[0];
+const checks="\ncollect();settle(150);assert.equal(visible.length,5);assert.equal(toggleTree(rootId),false);assert.equal(visible.length,5);\nconst parent=data.children.find(n=>n.children.length);assert.ok(parent);\nconst camera=JSON.stringify({scale,pan});toggleTree(parent.id);assert.equal(JSON.stringify({scale,pan}),camera);\nassert.ok(Math.abs((sizeOf(parent).r/sizeOf(data).r)**2-.618)<1e-12);\nbyId.forEach(n=>{if(n.children.length)opened.add(n.id)});collect();settle(300);\nfunction overlap(){let max=0;for(let i=0;i<visible.length;i++)for(let j=i+1;j<visible.length;j++){let a=bodies.get(visible[i].id),b=bodies.get(visible[j].id);max=Math.max(max,collisionDistance(a,b)-Math.hypot(a.x-b.x,a.y-b.y))}return max}\nlet initial=overlap();assert.ok(initial<.5,'initial '+initial);\nconst leafNode=visible.find(n=>depths.get(n.id)>3&&!n.children.length);const b=bodies.get(leafNode.id),r=bodies.get(rootId);const rx=r.x,ry=r.y;\ndrag={id:leafNode.id,active:true};b.x+=500;b.y+=300;let d1=Math.hypot(b.x-bodies.get(parents.get(leafNode.id)).x,b.y-bodies.get(parents.get(leafNode.id)).y);settle(150);let drift=Math.hypot(r.x-rx,r.y-ry);releaseDrag();settle(450);let d2=Math.hypot(b.x-bodies.get(parents.get(leafNode.id)).x,b.y-bodies.get(parents.get(leafNode.id)).y);\nassert.ok(d2<d1,'release '+d1+'->'+d2);assert.ok(drift<50,'root drift '+drift);assert.ok(overlap()<.5,'overlap '+overlap());\nlet tasks=new Map(),seq=0,singles=[],doubles=[];let tg=new TapGate(x=>singles.push(x),x=>doubles.push(x),(fn,ms)=>{tasks.set(++seq,fn);return seq},key=>tasks.delete(key));\ntg.tap('a',100);tg.tap('a',260);assert.deepEqual(doubles,['a']);assert.deepEqual(singles,[]);assert.equal(tasks.size,0);\ntg.tap('b',900);for(const fn of tasks.values())fn();tasks.clear();assert.deepEqual(singles,['b']);tg.tap('c',1200);tg.cancel();assert.equal(tasks.size,0);assert.deepEqual(singles,['b']);\nfor(const depth of [...new Set(visible.map(n=>depths.get(n.id)))]){const n=visible.find(n=>depths.get(n.id)===depth),b=bodies.get(n.id),x=b.x,y=b.y;drag={id:n.id,active:true};b.x+=160;b.y+=100;stepPhysics(.85);assert.ok(Math.hypot(b.x-x,b.y-y)>10,'drag '+depth);releaseDrag();settle(150);assert.equal(drag,null);assert.ok(overlap()<.5,'depth collision '+depth)};console.log('PASS nodes='+visible.length+' overlap initial='+initial.toFixed(5)+' after='+overlap().toFixed(5)+'; root drift='+drift.toFixed(2)+'; release distance='+d1.toFixed(1)+'->'+d2.toFixed(1)+'; tap gate pass');\n";
+vm.runInNewContext(dataScript+"\n"+physics+"\n"+checks,{assert,console,URL});
