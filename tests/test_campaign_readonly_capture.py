@@ -3,9 +3,9 @@ import json
 
 import httpx
 import pytest
+from direct_module.campaign_readonly_capture import ReadApi, capture, coverage, paged
 
 from direct_module.campaign_draft import DraftRejected
-from direct_module.campaign_readonly_capture import ReadApi, capture, coverage, paged
 
 IDS=[900011,900012,900013]
 TARGET={"organization_id":900001,"account_id":900002,"client_id":900005}
@@ -119,3 +119,5 @@ def test_transport_exact_get_only():
         with pytest.raises(DraftRejected):
             api.get("unknown",{"SelectionCriteria":{"Ids":IDS}})
     assert len(seen)==1
+
+Found 1 error (1 fixed, 0 remaining).
