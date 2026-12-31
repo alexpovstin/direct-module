@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "source": "synthetic",
+  "target": {
+    "organization_id": 900001,
+    "account_id": 900002,
+    "client_id": 900005
+  },
+  "campaigns": [
+    {
+      "Id": 900010,
+      "Name": "ТЕСТ — существующая 0",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 900011,
+      "Name": "ТЕСТ — существующая 1",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 900012,
+      "Name": "ТЕСТ — существующая 2",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    }
+  ],
+  "services": {
+    "campaigns": {
+      "status": "complete",
+      "requested": [
+        "Id",
+        "Name",
+        "Type",
+        "Status",
+        "State"
+      ],
+      "present": [
+        "Id",
+        "Name",
+        "Type",
+        "Status",
+        "State"
+      ],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    },
+    "adgroups": {
+      "status": "complete",
+      "requested": [
+        "Id"
+      ],
+      "present": [
+        "Id"
+      ],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    },
+    "keywords": {
+      "status": "complete",
+      "requested": [
+        "Id"
+      ],
+      "present": [
+        "Id"
+      ],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    },
+    "ads": {
+      "status": "complete",
+      "requested": [
+        "Id"
+      ],
+      "present": [
+        "Id"
+      ],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    },
+    "targeting": {
+      "status": "not_applicable",
+      "requested": [],
+      "present": [],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    },
+    "sitelinks": {
+      "status": "not_applicable",
+      "requested": [],
+      "present": [],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    },
+    "callouts": {
+      "status": "not_applicable",
+      "requested": [],
+      "present": [],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    },
+    "adimages": {
+      "status": "not_applicable",
+      "requested": [],
+      "present": [],
+      "null": [],
+      "missing": [],
+      "unsupported": []
+    }
+  },
+  "raw_sha256": "d6b0f26087c912835dc208d0f9be37a58c4cea50b6b816fd7937dfbb17c29ffe"
+}

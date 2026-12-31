@@ -1,0 +1,5 @@
+{
+  "image_hashes": {"example-image": "synthetic_hash_01"},
+  "negative_phrases": {"search-intent": ["утюг"], "network-builders": []},
+  "region_names": {"900003":"Synthetic A", "900004":"Synthetic B"}
+}

@@ -1,0 +1,72 @@
+{
+  "schema_version": 2,
+  "package_id": "uran-single-synthetic-v2",
+  "mode": "single_search_draft_review",
+  "organization_id": 900001,
+  "account_id": 900002,
+  "currency": "RUB",
+  "vat_basis": "included",
+  "start_date": "2099-01-01",
+  "campaigns": [
+    {
+      "campaign_id": "search-professional",
+      "name": "ТЕСТ — Поиск профессионалы",
+      "channel": "search",
+      "weekly_budget_gross_kopecks": 120000,
+      "groups": [
+        {
+          "group_id": "search-intent",
+          "name": "ТЕСТ — аренда",
+          "region_ids": [
+            172
+          ],
+          "keywords": [
+            "аренда промышленного парогенератора",
+            "аренда парогенератора для бетона",
+            "парогенератор для прогрева бетона",
+            "прогрев бетона паром",
+            "прогрев бетона парогенератором",
+            "парогенератор для строительной площадки",
+            "пропаривание бетона на стройплощадке",
+            "услуги парогенератора для строительства"
+          ],
+          "ads": [
+            {
+              "ad_id": "search-01",
+              "creative_id": "search-creative-01",
+              "landing_id": "ufa-rent",
+              "landing_url": "https://example.invalid/ufa/",
+              "title": "Парогенератор для стройки в Уфе",
+              "text": "Аренда с оператором и выездом на объект. Для зимних бетонных работ."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "accept_dynamic_places": true,
+  "existing_campaigns": [
+    {
+      "Id": 900010,
+      "Name": "ТЕСТ — существующая 0",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 900011,
+      "Name": "ТЕСТ — существующая 1",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 900012,
+      "Name": "ТЕСТ — существующая 2",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    }
+  ],
+  "capture_review_sha256": "8d1ed66b41028fd496be0648b1d2d70126a8bcfd9ef8bbba57a90866947b6ef8"
+}

@@ -1,0 +1,9 @@
+{
+  "project_id": "uran-synthetic",
+  "revision": 1,
+  "source": "Fictional example, not approved for advertising",
+  "hypotheses": [
+    {"hypothesis_id":"search-intent","statement":"Direct equipment demand may generate contacts","factor":"intent","variant":"direct equipment demand","metric":"qualified leads / spend","source":"synthetic hypothesis","entity_keys":["group:search-intent","ad:search-01"]},
+    {"hypothesis_id":"network-builders","statement":"Winter construction context may improve relevance","factor":"creative","variant":"winter construction context","metric":"qualified leads / spend","source":"synthetic hypothesis","entity_keys":["group:network-builders","ad:network-01"]}
+  ]
+}
