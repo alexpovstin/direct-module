@@ -386,7 +386,7 @@ def capture(api, ids, target, expected_login, *, expected_counts=None, partial_o
             "reason":"Ads.get exposes CreativeId; no proven string media ID mapping"}}}
     raw_bytes = encode(raw)
     incomplete=any(cov["status"] not in {"complete","not_applicable"} for cov in
-                   (target_coverage,lc,xc,ic,vc,rc)) or not vk
+                   (target_coverage,lc,xc,ic,vc,rc)) or not vk or bool(vids)
     report = {"schema_version":1,"source":"synthetic" if api.synthetic else
         "actual_api_readonly_partial" if incomplete else "actual_api_readonly",
         "target":target,"campaigns":[{key:r[key] for key in BASE} for r in c],
