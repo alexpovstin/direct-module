@@ -11,7 +11,7 @@ let opened=new Set([rootId]),bodies=new Map(),visible=[],selected=null,scale=1,p
 const names={root:'ПРОЕКТ',actual:'ПРИМЕР СОХРАНЁННОГО',plan:'ПЛАН',unknown:'СВЕРИТЬ',info:'СПРАВКА',image:'ИЗОБРАЖЕНИЕ'};
 
 let filterMode="all",filterAllowed=new Set();
-const FIELD_STATES={enabled:"Включено",filled:"Заполнено",disabled:"Отключено / не запущено",missing:"Не заполнено",unknown:"Не подтверждено",planned:"План",information:"Справка"};
+const FIELD_STATES={enabled:"Включено",filled:"Заполнено",disabled:"Отключено / не запущено",missing:"Не заполнено",unknown:"Не подтверждено",not_returned:"Не возвращено API (не означает отключено)",planned:"План",information:"Справка"};
 function fieldState(n){
  if(FIELD_STATES[n.fieldState])return n.fieldState;
  if(n.type==="plan")return"planned";
@@ -22,7 +22,7 @@ function fieldState(n){
  return"unknown"
 }
 function stateEligible(state,mode){
- return mode==="all"||mode==="filled"&&(state==="filled"||state==="enabled")||mode==="active"&&state==="enabled"||mode==="missing"&&state==="missing"||mode==="unknown"&&state==="unknown"
+ return mode==="all"||mode==="filled"&&(state==="filled"||state==="enabled")||mode==="active"&&state==="enabled"||mode==="missing"&&state==="missing"||mode==="unknown"&&(state==="unknown"||state==="not_returned")
 }
 function refreshFilter(mode=filterMode){
  filterMode=["all","filled","active","missing","unknown"].includes(mode)?mode:"all";filterAllowed=new Set();
@@ -237,6 +237,11 @@ function minZoomFor(w,h,overview,minD){
  const overviewFit=rawFit(overview,w,h,22);
  return Math.max(.18,Math.min(readable,overviewFit),Math.min(1.7,18/Math.max(1,minD)))
 }
+// The overview floor follows the bounds, not the smallest leaf. It is finite and
+// responsive; additional 15% breathing room allows manual zoom-out after fitting.
+function overviewFloor(bounds,w,h,padding=34){
+ return Math.max(Number.EPSILON,Math.min(.18,rawFit(bounds,w,h,padding)*.85))
+}
 function cameraFor(bounds,w,h,padding,minZoom){
  if(!bounds)return {scale:1,pan:{x:w/2,y:h/2},fullyFits:true};
  const raw=rawFit(bounds,w,h,padding),z=Math.min(5,Math.max(minZoom,raw));
@@ -267,7 +272,7 @@ function iconKind(n){
 }
 function iconSvg(kind){
  const paths={
- brand:'<circle cx="12" cy="12" r="8"/><path d="M8 12h8M12 8v8"/>',
+ brand:'<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 7l3 3m4 0 3-3M7 17l3-3m4 0 3 3"/>',
  house:'<path d="M3 11 12 3l9 8v10h-6v-6H9v6H3Z"/>',
  helmet:'<path d="M4 13v-2a8 8 0 0 1 16 0v2M2 14h20v3H2z" fill="#fff"/><path d="M12 4v7M7 17v3M17 17v3M8 22h8"/>',
  image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m3 17 6-5 4 4 3-3 5 5"/>',
@@ -354,9 +359,11 @@ function positionDetail(){
  detailEl.style.visibility='visible';detailEl.style.width=q.width+'px';detailEl.style.maxHeight=q.height+'px';detailEl.style.left=q.x+'px';detailEl.style.top=(q.side==='above'?q.y+q.height-detailEl.offsetHeight:q.side==='left'||q.side==='right'?q.y+(q.height-detailEl.offsetHeight)/2:q.y)+'px';detailEl.dataset.side=q.side;
  return true
 }
+const TARGETING_CATALOG='https://github.com/alexpovstin/direct-module/blob/27095721c1e977d506a33c99d103bb2362eff06c/docs/epk-targeting-catalog.json';
+function isTargetingNode(n){let cur=n;while(cur){if(/таргетинг/i.test(cur.title)||/-target$/.test(cur.id))return true;cur=byId.get(parents.get(cur.id))}return false}
 function detail(n,virtualAnchor=null){
  if(!n)return;selected=virtualAnchor||n.id;const box=document.getElementById('detailContent');
- box.innerHTML='<span class="label">'+names[n.type]+'</span><h2>'+esc(n.title)+'</h2><p>'+esc(n.sub)+'</p><p class="field-state">Состояние параметра: '+esc(FIELD_STATES[fieldState(n)])+'</p>';
+ box.innerHTML='<span class="label">'+names[n.type]+'</span><h2>'+esc(n.title)+'</h2><p>'+esc(n.sub)+'</p><p class="field-state">Состояние параметра: '+esc(FIELD_STATES[fieldState(n)])+'</p>';if(n.source){const p=document.createElement('p');p.className='field-state';p.textContent='Источник: '+n.source;box.appendChild(p)}if(n.apiNote){const p=document.createElement('p');p.textContent=n.apiNote;box.appendChild(p)}if(isTargetingNode(n)){const a=document.createElement('a');a.textContent='Справочник параметров ЕПК (105 полей; описание, не данные кабинета)';a.href=TARGETING_CATALOG;a.target='_blank';a.rel='noopener';box.appendChild(a)}
  if(n.items?.length){const ul=document.createElement('ul');for(const i of n.items){const li=document.createElement('li');li.textContent=i;ul.appendChild(li)}box.appendChild(ul)}
  if(n.image){const img=document.createElement('img');img.src=n.image;img.alt=n.title;img.onclick=()=>openImage(n.image);box.appendChild(img);if(isPreview(n)){const b=document.createElement('button');b.textContent='Форматы предпросмотра';b.onclick=()=>showGallery(n);box.appendChild(b)}}
  if(n.url){const a=document.createElement('a');a.textContent='Открыть источник';a.href=n.url;a.target='_blank';a.rel='noopener';box.appendChild(a)}
@@ -365,19 +372,18 @@ function detail(n,virtualAnchor=null){
 }
 const isPreview=n=>Boolean(adImageContext(n));
 function warm(frames=100){energy=Math.max(energy,frames);if(!raf)raf=requestAnimationFrame(loop)}
-function loop(){raf=0;if(energy>0||drag?.active){const frameStart=performance.now();stepPhysics(.85);if(performance.now()-frameStart<FRAME_BUDGET_MS)stepPhysics(.85);paint();energy=Math.max(0,energy-1);if(energy>0||drag?.active)raf=requestAnimationFrame(loop)}}
+function loop(){raf=0;if(energy>0||drag?.active){const frameStart=performance.now();stepPhysics(.85);if(performance.now()-frameStart<FRAME_BUDGET_MS)stepPhysics(.85);if(followOverview){const target=cameraTarget(visible.map(n=>n.id));scale=target.scale;pan.x=target.pan.x;pan.y=target.pan.y}paint();energy=Math.max(0,energy-1);if(energy>0||drag?.active)raf=requestAnimationFrame(loop)}}
 function screen(p){return{x:pan.x+p.x*scale,y:pan.y+p.y*scale}}
-let cameraRaf=0,fitGeneration=0,fitLimited=false;
+let cameraRaf=0,fitGeneration=0,fitLimited=false,overviewMode=false,followOverview=false,focusIds=null;
 function minimumScale(){
- const r=viewport.getBoundingClientRect(),overview=treeBounds(overviewIds()),minD=Math.min(...visible.map(n=>sizeOf(n).w));
- return minZoomFor(r.width,r.height,overview,minD)
+ const r=viewport.getBoundingClientRect();if(overviewMode)return overviewFloor(treeBounds(visible.map(n=>n.id)),r.width,r.height);const overview=treeBounds(overviewIds()),ids=focusIds||overviewIds(),minD=Math.min(...ids.map(id=>sizeOf(byId.get(id)).w));return minZoomFor(r.width,r.height,overview,minD)
 }
-function cancelCamera(){fitLimited=false;fitGeneration++;if(cameraRaf){cancelAnimationFrame(cameraRaf);cameraRaf=0}}
+function cancelCamera(){followOverview=false;fitLimited=false;fitGeneration++;if(cameraRaf){cancelAnimationFrame(cameraRaf);cameraRaf=0}}
 function cameraTarget(ids,padding=34){const r=viewport.getBoundingClientRect();return cameraFor(treeBounds(ids),r.width,r.height,padding,minimumScale())}
 function setCamera(target){scale=target.scale;pan.x=target.pan.x;pan.y=target.pan.y;paint()}
-function fitVisible(){cancelCamera();const target=cameraTarget(visible.map(n=>n.id));fitLimited=!target.fullyFits;setCamera(target)}
+function fitVisible(){cancelCamera();overviewMode=true;followOverview=true;const target=cameraTarget(visible.map(n=>n.id));fitLimited=!target.fullyFits;setCamera(target)}
 function animateFit(ids){
- cancelCamera();const target=cameraTarget(ids);fitLimited=!target.fullyFits;const origin={scale,pan:{...pan}},generation=fitGeneration,start=performance.now();
+ cancelCamera();overviewMode=false;focusIds=ids;const target=cameraTarget(ids);fitLimited=!target.fullyFits;const origin={scale,pan:{...pan}},generation=fitGeneration,start=performance.now();
  function frame(now){if(generation!==fitGeneration)return;const t=Math.min(1,(now-start)/280),ease=t*t*(3-2*t);setCamera({scale:origin.scale+(target.scale-origin.scale)*ease,pan:{x:origin.pan.x+(target.pan.x-origin.pan.x)*ease,y:origin.pan.y+(target.pan.y-origin.pan.y)*ease}});if(t<1)cameraRaf=requestAnimationFrame(frame);else cameraRaf=0}
  cameraRaf=requestAnimationFrame(frame)
 }
@@ -453,12 +459,12 @@ viewport.addEventListener('pointerup',endPointer);viewport.addEventListener('poi
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#detail')&&!e.target.closest('.node')&&detailEl.classList.contains('open'))closeDetail()});
 function centerZoom(f){const r=viewport.getBoundingClientRect();zoom(f,r.width/2,r.height/2)}
 document.getElementById('minus').onclick=()=>centerZoom(.82);document.getElementById('plus').onclick=()=>centerZoom(1.22);document.getElementById('fit').onclick=()=>{fitVisible()};
-function initial(){cancelCamera();gate.cancel();closeDetail();opened=new Set([rootId]);bodies.clear();releaseDrag();rootHome={x:0,y:0};collect();settle(100);render();fitVisible();warm(70)}
+function initial(){cancelCamera();overviewMode=false;focusIds=null;gate.cancel();closeDetail();opened=new Set([rootId]);bodies.clear();releaseDrag();rootHome={x:0,y:0};collect();settle(100);render();fitVisible();warm(70)}
 document.getElementById('home').onclick=()=>{gate.cancel();closeDetail();resetRootBranch();render();warm(100);animateFit(overviewIds())};document.getElementById('fold').onclick=()=>{gate.cancel();closeDetail();resetRootBranch();render();warm(100);animateFit(overviewIds())};
 document.getElementById('reset').onclick=initial;
-document.getElementById('all').onclick=()=>{if(filterAllowed.size>500){document.getElementById('status').textContent='Больше 500 узлов: используйте фильтр или раскрывайте ветки по одной';return}gate.cancel();closeDetail();byId.forEach(n=>{if(filteredChildren(n).length&&filterAllowed.has(n.id))opened.add(n.id)});collect();render();warm(200)};
+document.getElementById('all').onclick=()=>{if(filterAllowed.size>500){document.getElementById('status').textContent='Больше 500 узлов: используйте фильтр или раскрывайте ветки по одной';return}gate.cancel();closeDetail();byId.forEach(n=>{if(filteredChildren(n).length&&filterAllowed.has(n.id))opened.add(n.id)});collect();render();fitVisible();warm(200)};
 document.getElementById('viewFilter').onchange=e=>{gate.cancel();closeDetail();cancelCamera();changeFilter(e.target.value);render();warm(100);document.getElementById('filterNote').textContent=filterSummary();if(visible.length===1)animateFit([rootId])};
-function resize(){cancelCamera();viewport.style.top=document.getElementById('head').offsetHeight+'px';if(visible.length&&scale<minimumScale()){const r=viewport.getBoundingClientRect();zoom(1,r.width/2,r.height/2)}else paint()}window.addEventListener('resize',resize);
+function resize(){const wasOverview=followOverview;cancelCamera();viewport.style.top=document.getElementById('head').offsetHeight+'px';if(wasOverview&&visible.length){fitVisible();return}if(visible.length&&scale<minimumScale()){const r=viewport.getBoundingClientRect();zoom(1,r.width/2,r.height/2)}else paint()}window.addEventListener('resize',resize);
 resize();initial();
 
 let mag=1;const modal=document.getElementById('modal'),large=document.getElementById('largeImg');function openImage(src){large.src=src;mag=1;large.style.transform='scale(1)';modal.classList.add('open');document.getElementById('closeImg').focus()}function closeImage(){modal.classList.remove('open')}document.getElementById('closeImg').onclick=closeImage;document.getElementById('increaseImg').onclick=()=>{mag=Math.min(3,mag+.25);large.style.transform='scale('+mag+')'};document.getElementById('decreaseImg').onclick=()=>{mag=Math.max(.6,mag-.25);large.style.transform='scale('+mag+')'};modal.onclick=e=>{if(e.target===modal)closeImage()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeImage()});
