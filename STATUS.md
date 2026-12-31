@@ -366,3 +366,7 @@ https://github.com/alexpovstin/Cloud-Dispatcher/issues/12#issuecomment-825458941
 район, не расширять до РБ. 20 целевых тестов (5 новых); exact штатные/CI
 фиксировать в Issue. Реальный повтор, API writes и Local Agent не запускались.
 Рабочая БД untouched; владелец сам модерирует/запускает.
+
+
+## 01.01.2027 — #14 read-only capture
+Independent branch from 4f6f099d. Scoped importer, local-only raw/report and image/creative metadata, never mutates Direct or production DB. 9 synthetic test functions/cases passed in-memory against exact source; runtime Ruff and first-party test import lint passed. Live compatibility not checked; exact CI and owner's coordinated Local Agent trial pending. See docs/CAMPAIGN_READONLY_CAPTURE.md. No merge/deploy.
