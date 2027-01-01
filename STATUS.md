@@ -382,3 +382,19 @@ transfer_authorized=false; original strict capture and field coverage reused.
 6 mocked in-memory tests passed Python 3.12.16; native PS and actual snapshot
 not tested, exact mandatory CI pending. No new API/Local Agent dispatch,
 transfer, writes, merge or deploy. [Instructions](docs/DIRECT_FRESH_CAPTURE.md).
+
+
+## #14 — scoped evidence importer (read-only)
+Separate review branch from verified PR19 722c8959eda2008325f5db7395be10bc3dfaf459,
+CI 53115408908 success. Owner-authorized two-file protected transfer verified
+locally in memory: original manifest/raw/report SHA match, 6 scoped raw pages,
+3 inactive EPK / 5 groups / 37 conditions / 5 ads / 2 image records. Targeting
+not_returned and HOME unsupported, no writer authorization. New stdlib bridge
+requires exact approved package SHA/size, expected campaign IDs/event and source
+manifest hash, reconstructs exact original raw/report only for matching unredacted
+partial evidence; optional local private outputs, observed IDs not independent
+expected manifest. 8 synthetic checks passed, actual CLI summary verified
+in memory; mandatory CI pending. No actual values committed, no new API/writes.
+PR16 fixture bytes fix isolated success not merged; one new professional Search
+shell proposal only, explicit separate owner approval + narrow executor required.
+[Instructions](docs/SCOPED_EVIDENCE_IMPORT.md).
