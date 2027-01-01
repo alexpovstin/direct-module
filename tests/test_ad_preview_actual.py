@@ -2,6 +2,7 @@
 import json
 import unittest
 from pathlib import Path
+
 from tools.ad_preview_actual import build, extract
 
 
