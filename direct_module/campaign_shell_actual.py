@@ -289,7 +289,7 @@ def native(args, summary):
     settings = Settings.from_env()
     db = settings.database
     need(db.name == "direct-module.sqlite3" and db.parent.name == "data"
-         and "_".join(db.parent.parent.name.lower().split()) == "direct_modul"
+         and db.parent.parent.name.lower().replace("-", "_").replace(" ", "_") == "direct_modul"
          and db.parent.parent.parent == BASE_LOCAL.parent, "local_db_unverified")
     checked_local(db, BASE_LOCAL.parent)
     checked_local(args.out, BASE_LOCAL, directory=True)

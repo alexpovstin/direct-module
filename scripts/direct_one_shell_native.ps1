@@ -27,7 +27,7 @@ try{
   if($name.Length -lt 1 -or $name.Length -gt 255){Block $step}
   $step='path_missing'
   $projects='F:\projects';$tests=Join-Path $projects '_test-runs'
-  $roots=@(Get-ChildItem -LiteralPath $projects -Directory -Force | Where-Object {($_.Name.ToLowerInvariant() -replace '\s+','_') -ceq 'direct_modul'})
+  $roots=@(Get-ChildItem -LiteralPath $projects -Directory -Force | Where-Object {$_.Name.ToLowerInvariant().Replace('-','_').Replace(' ','_') -ceq 'direct_modul'})
   if($roots.Count -ne 1){Block 'root_ambiguous'}
   $root=$roots[0].FullName
   $db=Join-Path $root 'data\direct-module.sqlite3';$python=Join-Path $root '.venv\Scripts\python.exe'
