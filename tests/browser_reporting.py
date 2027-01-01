@@ -338,3 +338,25 @@ def test_campaign_mindmap_review(local_panel):
         for _ in range(9):
             page.locator("#minus").click()
         assert page.evaluate("scale >= minimumScale() - 0.000001")
+
+    # A CSS cascade regression in the standalone export put labels above icons.
+    # Check screen-space geometry, not only markup order.
+    for width in (390, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.locator("#fit").click()
+        for _ in range(5):
+            assert page.evaluate("""() => [...document.querySelectorAll('.node')].every(n => {
+                const icon = n.querySelector('.node-icon');
+                const image = n.querySelector('.node-thumb');
+                const visual = image || icon;
+                const title = n.querySelector('h2');
+                const secondary = n.querySelector('.label');
+                if (getComputedStyle(visual).order !== '0' ||
+                    getComputedStyle(title).order !== '1' ||
+                    getComputedStyle(secondary).order !== '2') return false;
+                if (getComputedStyle(title).display === 'none') return true;
+                const v = visual.getBoundingClientRect(), t = title.getBoundingClientRect();
+                return v.bottom <= t.top + 1;
+            })""")
+            page.locator("#plus").click()
+        page.locator("#fit").click()
