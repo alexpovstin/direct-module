@@ -398,3 +398,17 @@ in memory; mandatory CI pending. No actual values committed, no new API/writes.
 PR16 fixture bytes fix isolated success not merged; one new professional Search
 shell proposal only, explicit separate owner approval + narrow executor required.
 [Instructions](docs/SCOPED_EVIDENCE_IMPORT.md).
+
+
+## #14 — separate one-shell synthetic review/executor
+Base scoped importer b01a0aa333d1a33a767ece4b4683c153938cf3a6 CI53119806670
+success. One campaigns.add plan only, no DRAFT/OFF setter, future hold,
+explicit reviewed gross/VAT/placement, exact three existing scope and
+plan/revision/evidence hash. CLI dry-run only. Synthetic preflight contract
+same-client minimal-name scope, grants/quotas/minimum, exact freshness;
+unique client+name reservation, explicit new ID/readback/inactive/no delivery,
+unknown blocks no replay. No production transport, no actual source accepted
+by synthetic_apply, PR16 writer gate unchanged. 9 in-memory tests, 1 isolated
+filesystem journal test deferred to mandatory exact CI. No real data/add/API,
+merge/deploy. Owner separately approves real preflight and exact shell payload.
+[Instructions](docs/SINGLE_SHELL_REVIEW.md).

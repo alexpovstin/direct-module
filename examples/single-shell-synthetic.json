@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "target": {
+    "organization_id": 900001,
+    "account_id": 900002,
+    "client_id": 900003
+  },
+  "review_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "capture_report_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "capture_source": "synthetic",
+  "existing_campaigns": [
+    {
+      "Id": 101,
+      "Name": "Synthetic Existing 101",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 102,
+      "Name": "Synthetic Existing 102",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    },
+    {
+      "Id": 103,
+      "Name": "Synthetic Existing 103",
+      "Type": "UNIFIED_CAMPAIGN",
+      "Status": "DRAFT",
+      "State": "OFF"
+    }
+  ],
+  "name": "Synthetic Professional Search",
+  "review_day": "2027-01-01",
+  "hold_start": "2027-01-08",
+  "gross_kopecks": 120000,
+  "vat_bps": 2200,
+  "accept_dynamic_places": true,
+  "acknowledge_unknown_targeting": true
+}
