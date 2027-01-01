@@ -41,7 +41,9 @@ function makeAd(c,g,a,ai,gi,ci,synthetic) {
       source?[leaf(id+"-image","Изображение",synthetic?"Пример, не реальный файл":"Ассет указан, файл не загружен",
         [source],"image",{image:DEMO_IMAGE,preview:{heads:[title],texts:[text],domain:domain.hostname,group:g.name}})]:[]));
   }
-  return node(id,title,"Объявление · "+(synthetic?"пример":"локальный план"),adChildren,synthetic?"actual":"plan");
+  const media=adChildren.find(n=>n.id===id+"-creative")?.children||[];
+  const previewRecord={id,name:g.name,channel:c.channel,headlines:[title],texts:[text],pictures:media.map(n=>({nodeId:n.id,name:n.title})),domain:domain.hostname,draft:true,extras:"unknown",source:synthetic?"Синтетический пример":"Локальный план, не данные кабинета"};
+  return node(id,title,"Объявление · "+(synthetic?"пример":"локальный план"),adChildren,synthetic?"actual":"plan",{previewRecord});
 }
 function makeGroup(c,g,gi,ci,synthetic) {
   const id="g-"+ci+"-"+gi;

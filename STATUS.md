@@ -419,3 +419,5 @@ SHA/CI и ручная приёмка отдельно фиксируются в
 Предыдущий v17 HEAD 88cca0227203a25166bf65a6d6fb1a0ecf2733b7 CI 53061730197 success. v18 отдельно: inertia pan only, focus readability, all overview unchanged. Node full suite PASS, private 98 count & syntax PASS, browser/touch pending. v17 preserved, no live operations.
 
 Предыдущий v18 HEAD c7e72686e92f7705aae5b30ac54bf2ef0925117d push CI 53061930420 success. v19 core: distinguishable icon floor + explicit pan, clean canvas labels, inertia 300, modal. Private 98 count/syntax and pure checks Node PASS; repo suite V8 shim PASS, actual Node process disconnected, browser/touch pending. v18 preserved. Preview rectangles and full actual ad preview separate next scope. No live operations.
+
+Предыдущий v19 HEAD 06add7892f056a063c41d86141111c4d8bb5b28c CI 53064643246 success. v20 отдельно: actual-aspect media petals fitting existing collision envelope, per-ad modal preview, no duplicated assets, Search no images, private records outside repo; 98 count and cross-match PASS, repo Node full PASS, real browser/touch pending. v19 preserved; no landing screenshot/site/cabinet writes/deploy/merge.
