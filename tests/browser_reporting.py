@@ -360,3 +360,18 @@ def test_campaign_mindmap_review(local_panel):
             })""")
             page.locator("#plus").click()
         page.locator("#fit").click()
+
+    # All stages must change in synchrony on every visible branch, not by node.
+    page.locator("#home").click()
+    settle_camera()
+    for stage, diameter in (("details", 170), ("titles", 100), ("icons", 30), ("circles", 10), ("lines", 5)):
+        page.evaluate("""d => {cancelCamera(); const md=Math.min(...visible.map(n=>sizeOf(n).w)); scale=d/md; const r=viewport.getBoundingClientRect(); pan={x:r.width/2,y:r.height/2};paint()}""", diameter)
+        assert page.locator("#viewport").get_attribute("data-lod") == stage
+        if stage in ("icons", "circles", "lines"):
+            assert page.evaluate("() => [...document.querySelectorAll('.node h2')].every(e=>getComputedStyle(e).display==='none')")
+        if stage in ("circles", "lines"):
+            assert page.evaluate("() => [...document.querySelectorAll('.node-icon,.node-thumb')].every(e=>getComputedStyle(e).display==='none')")
+        if stage == "lines":
+            assert page.locator("#rings circle:visible").count() == 0
+            assert page.locator("#edges path.plan").count() >= 1
+    page.locator("#fit").click()

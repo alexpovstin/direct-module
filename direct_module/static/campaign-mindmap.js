@@ -240,7 +240,22 @@ function minZoomFor(w,h,overview,minD){
 // The overview floor follows the bounds, not the smallest leaf. It is finite and
 // responsive; additional 15% breathing room allows manual zoom-out after fitting.
 function overviewFloor(bounds,w,h,padding=34){
- return Math.max(Number.EPSILON,Math.min(.18,rawFit(bounds,w,h,padding)*.85))
+ return Math.max(Number.EPSILON,Math.min(.025,rawFit(bounds,w,h,padding)*.85))
+}
+// A single stage for the entire graph, determined by the smallest visible
+// diameter. No per-node threshold changes text/icon/ring visibility.
+function graphLOD(z,minD){
+ const d=Math.max(1,minD)*z;
+ if(d*TYPE_SCALE.h2>=12)return "details";
+ if(d*TYPE_SCALE.h1>=12)return "titles";
+ if(d*.48>=8)return "icons";
+ if(d>=7)return "circles";
+ return "lines"
+}
+function visualEdge(a,b,stage){
+ const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(.001,Math.hypot(dx,dy)),ux=dx/d,uy=dy/d;
+ if(stage==="lines")return [a.x,a.y,b.x,b.y];
+ return [a.x+ux*a.r,a.y+uy*a.r,b.x-ux*b.r,b.y-uy*b.r]
 }
 function cameraFor(bounds,w,h,padding,minZoom){
  if(!bounds)return {scale:1,pan:{x:w/2,y:h/2},fullyFits:true};
@@ -366,7 +381,7 @@ function detail(n,virtualAnchor=null){
  box.innerHTML='<span class="label">'+names[n.type]+'</span><h2>'+esc(n.title)+'</h2><p>'+esc(n.sub)+'</p><p class="field-state">Состояние параметра: '+esc(FIELD_STATES[fieldState(n)])+'</p>';if(n.source){const p=document.createElement('p');p.className='field-state';p.textContent='Источник: '+n.source;box.appendChild(p)}if(n.apiNote){const p=document.createElement('p');p.textContent=n.apiNote;box.appendChild(p)}if(isTargetingNode(n)){const a=document.createElement('a');a.textContent='Справочник параметров ЕПК (105 полей; описание, не данные кабинета)';a.href=TARGETING_CATALOG;a.target='_blank';a.rel='noopener';box.appendChild(a)}
  if(n.items?.length){const ul=document.createElement('ul');for(const i of n.items){const li=document.createElement('li');li.textContent=i;ul.appendChild(li)}box.appendChild(ul)}
  if(n.image){const img=document.createElement('img');img.src=n.image;img.alt=n.title;img.onclick=()=>openImage(n.image);box.appendChild(img);if(isPreview(n)){const b=document.createElement('button');b.textContent='Форматы предпросмотра';b.onclick=()=>showGallery(n);box.appendChild(b)}}
- if(n.url){const a=document.createElement('a');a.textContent='Открыть источник';a.href=n.url;a.target='_blank';a.rel='noopener';box.appendChild(a)}
+ if(n.url){const a=document.createElement('a');a.textContent=n.projectLanding?'Открыть проектную посадочную ↗':'Открыть источник';a.href=n.url;a.target='_blank';a.rel='noopener';if(n.projectLanding)a.className='landing-card';box.appendChild(a)}if(n.projectLinks?.length){const h=document.createElement('h3');h.textContent='Закреплённые ссылки проекта';box.appendChild(h);for(const q of n.projectLinks){const a=document.createElement('a');a.href=q.url;a.textContent=q.label;a.target='_blank';a.rel='noopener';a.className='landing-card';box.appendChild(a)}}
  if(filteredChildren(n).length){const list=document.createElement('div');list.className='childlist';for(const c of filteredChildren(n)){const b=document.createElement('button');b.textContent=c.title+' · '+names[c.type];b.onclick=()=>detail(c,selected);list.appendChild(b)}box.appendChild(list)}
  detailEl.classList.add('open');for(const e of nodesLayer.children)e.classList.toggle('selected',e.dataset.id===selected);if(!positionDetail())document.getElementById('status').textContent='Нет свободной области для деталей: уменьшите масштаб или переместите карту.'
 }
@@ -376,10 +391,10 @@ function loop(){raf=0;if(energy>0||drag?.active){const frameStart=performance.no
 function screen(p){return{x:pan.x+p.x*scale,y:pan.y+p.y*scale}}
 let cameraRaf=0,fitGeneration=0,fitLimited=false,overviewMode=false,followOverview=false,focusIds=null;
 function minimumScale(){
- const r=viewport.getBoundingClientRect();if(overviewMode)return overviewFloor(treeBounds(visible.map(n=>n.id)),r.width,r.height);const overview=treeBounds(overviewIds()),ids=focusIds||overviewIds(),minD=Math.min(...ids.map(id=>sizeOf(byId.get(id)).w));return minZoomFor(r.width,r.height,overview,minD)
+ const r=viewport.getBoundingClientRect();return overviewFloor(treeBounds(visible.map(n=>n.id)),r.width,r.height)
 }
 function cancelCamera(){followOverview=false;fitLimited=false;fitGeneration++;if(cameraRaf){cancelAnimationFrame(cameraRaf);cameraRaf=0}}
-function cameraTarget(ids,padding=34){const r=viewport.getBoundingClientRect();return cameraFor(treeBounds(ids),r.width,r.height,padding,minimumScale())}
+function cameraTarget(ids,padding=34){const r=viewport.getBoundingClientRect(),minD=Math.min(...ids.map(id=>sizeOf(byId.get(id)).w)),floor=overviewMode?minimumScale():minZoomFor(r.width,r.height,treeBounds(overviewIds()),minD);return cameraFor(treeBounds(ids),r.width,r.height,padding,floor)}
 function setCamera(target){scale=target.scale;pan.x=target.pan.x;pan.y=target.pan.y;paint()}
 function fitVisible(){cancelCamera();overviewMode=true;followOverview=true;const target=cameraTarget(visible.map(n=>n.id));fitLimited=!target.fullyFits;setCamera(target)}
 function animateFit(ids){
@@ -395,11 +410,11 @@ function render(){
  for(const n of visible){
   const el=document.createElement('section'),sz=sizeOf(n);
   el.className='node '+n.type+' '+channelOf(n)+(selected===n.id?' selected':'');el.dataset.id=n.id;el.style.width=sz.w+'px';el.style.height=sz.h+'px';
-  el.style.setProperty('--diameter',sz.w+'px');el.style.setProperty('--label-size',Math.max(8,Math.min(17,sz.w*.108))+'px');
+  el.style.setProperty('--diameter',sz.w+'px');el.style.setProperty('--label-size',(sz.w*TYPE_SCALE.h1)+'px');el.style.setProperty('--secondary-size',(sz.w*TYPE_SCALE.h2)+'px');
   el.tabIndex=0;el.title=n.title;el.setAttribute('role','button');el.setAttribute('aria-label',n.title+(n.id!==rootId&&n.children.length?'. Дважды: раскрыть или свернуть':''));
   if(n.id!==rootId&&filteredChildren(n).length)el.setAttribute('aria-expanded',String(opened.has(n.id)));
   const kind=iconKind(n);el.innerHTML='<span class="node-icon" style="order:0">'+iconSvg(kind)+'</span><h2 style="order:1">'+esc(semanticTitle(n))+'</h2><span class="label" style="order:2">'+esc(secondaryLine(n))+'</span>';if(n.image){el.classList.add('has-thumb');const img=document.createElement('img');img.className='node-thumb';img.style.order='0';img.src=n.image;img.alt=n.title;img.draggable=false;el.insertBefore(img,el.firstChild)}
-  if(indicatorVisible(n)){const exp=document.createElement('span');exp.className='exp';exp.textContent='+';exp.tabIndex=0;exp.setAttribute('role','button');exp.setAttribute('aria-label','Раскрыть '+n.title);exp.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();openCollapsed(n.id)}});el.appendChild(exp)}
+  if(indicatorVisible(n)){const exp=document.createElement('span');exp.className='exp';exp.textContent='+';exp.tabIndex=0;exp.setAttribute('role','button');exp.setAttribute('aria-label','Раскрыть '+n.title);exp.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();openCollapsed(n.id)}});el.appendChild(exp);el._exp=exp}
   el.addEventListener('keydown',e=>{if(e.target!==el)return;if(e.key==='Enter'){e.preventDefault();if(isPreview(n))showGallery(n);else detail(n)}else if(e.key===' '){e.preventDefault();toggle(n.id)}});
   nodesLayer.appendChild(el)
  }
@@ -413,17 +428,16 @@ function edgeVisible(x1,y1,x2,y2,w,h,margin=20){return Math.max(x1,x2)>=-margin&
 function pruneSvg(cache,used,live){for(const [id,el] of cache){if(!live.has(id)){el.remove();cache.delete(id)}else if(!used.has(id))el.style.display="none"}}
 
 function paint(){
- const r=viewport.getBoundingClientRect();svg.setAttribute('width',r.width);svg.setAttribute('height',r.height);rings.setAttribute('width',r.width);rings.setAttribute('height',r.height);const bounds={},live=new Set(visible.map(n=>n.id)),usedRings=new Set(),usedEdges=new Set();
+ const r=viewport.getBoundingClientRect();svg.setAttribute('width',r.width);svg.setAttribute('height',r.height);rings.setAttribute('width',r.width);rings.setAttribute('height',r.height);const bounds={},live=new Set(visible.map(n=>n.id)),usedRings=new Set(),usedEdges=new Set(),minD=Math.min(...visible.map(n=>sizeOf(n).w)),stage=graphLOD(scale,minD);if(viewport.dataset.lod!==stage)viewport.dataset.lod=stage;
  for(const e of nodesLayer.children){
-  const b=bodies.get(e.dataset.id);if(!b)continue;const p=screen(b),sz=b.r*2*scale;
-  e.style.transformOrigin='top left';e.style.transform='scale('+scale+')';e.style.left=(p.x-sz/2)+'px';e.style.top=(p.y-sz/2)+'px';const onscreen=clipVisible(p.x,p.y,b.c*scale,r.width,r.height);e.style.visibility=onscreen?'visible':'hidden';
-  bounds[e.dataset.id]={x:p.x,y:p.y,r:sz/2};const n=byId.get(e.dataset.id),vis=typeVisibility(b.r*2,scale),showTitle=vis.title&&labelFits(n,b.r*2),showSecondary=showTitle&&vis.secondary&&labelFits(n,b.r*2,true);e.classList.toggle('tiny-node',!showTitle);e.classList.toggle('compact-node',!showSecondary);e.classList.toggle('icon-only',!showTitle);e.style.setProperty('--label-size',(b.r*2*TYPE_SCALE.h1)+'px');e.style.setProperty('--secondary-size',(b.r*2*TYPE_SCALE.h2)+'px');if(onscreen&&(n.type!=='plan'||dashVisible('circle',Math.PI*sz))){const ring=svgCached(ringCache,n.id,'circle',rings);usedRings.add(n.id);ring.setAttribute('cx',p.x);ring.setAttribute('cy',p.y);ring.setAttribute('r',sz/2);ring.setAttribute('fill','none');ring.setAttribute('stroke',ringColor(n));ring.setAttribute('stroke-width',DASH_STYLE.width);if(n.type==='plan'){ring.setAttribute('stroke-dasharray',DASH_STYLE.dash+' '+DASH_STYLE.gap)}else ring.removeAttribute('stroke-dasharray')}
-  const exp=e.querySelector('.exp'),parent=bodies.get(parents.get(e.dataset.id));
+  const b=bodies.get(e.dataset.id);if(!b)continue;const p=screen(b),sz=b.r*2*scale,onscreen=clipVisible(p.x,p.y,b.c*scale,r.width,r.height);if(e._onscreen!==onscreen){e.style.visibility=onscreen?'visible':'hidden';e._onscreen=onscreen}if(onscreen){if(e._lastScale!==scale){e.style.transformOrigin='top left';e.style.transform='scale('+scale+')';e._lastScale=scale}e.style.left=(p.x-sz/2)+'px';e.style.top=(p.y-sz/2)+'px'}
+  bounds[e.dataset.id]={x:p.x,y:p.y,r:sz/2};const n=byId.get(e.dataset.id);if(onscreen&&stage!=='lines'){const ring=svgCached(ringCache,n.id,'circle',rings);usedRings.add(n.id);ring.setAttribute('cx',p.x);ring.setAttribute('cy',p.y);ring.setAttribute('r',sz/2);ring.setAttribute('fill','none');ring.setAttribute('stroke',ringColor(n));ring.setAttribute('stroke-width',DASH_STYLE.width);if(n.type==='plan'){ring.setAttribute('stroke-dasharray',DASH_STYLE.dash+' '+DASH_STYLE.gap)}else ring.removeAttribute('stroke-dasharray')}
+  const exp=e._exp,parent=bodies.get(parents.get(e.dataset.id));
   if(exp&&parent){const angle=Math.atan2(b.y-parent.y,b.x-parent.x);const tangent=b.r*1.382;exp.style.left=(b.r+Math.cos(angle)*tangent)+'px';exp.style.top=(b.r+Math.sin(angle)*tangent)+'px'}
  }
- for(const n of visible){const a=bounds[parents.get(n.id)],b=bounds[n.id];if(!a||!b)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy)),ux=dx/d,uy=dy/d,x1=a.x+ux*a.r,y1=a.y+uy*a.r,x2=b.x-ux*b.r,y2=b.y-uy*b.r;const visibleLength=Math.hypot(x2-x1,y2-y1);if(n.type==='plan'&&!dashVisible('edge',visibleLength))continue;if(!edgeVisible(x1,y1,x2,y2,r.width,r.height))continue;const path=svgCached(edgeCache,n.id,'path',svg);usedEdges.add(n.id);path.setAttribute('d','M '+x1+' '+y1+' L '+x2+' '+y2);path.setAttribute('class',n.type+' '+channelOf(n));path.setAttribute('stroke-width',DASH_STYLE.width);if(n.type==='plan')path.setAttribute('stroke-dasharray',DASH_STYLE.dash+' '+DASH_STYLE.gap);else path.removeAttribute('stroke-dasharray')}
+ for(const n of visible){const a=bounds[parents.get(n.id)],b=bounds[n.id];if(!a||!b)continue;const [x1,y1,x2,y2]=visualEdge(a,b,stage);if(!edgeVisible(x1,y1,x2,y2,r.width,r.height))continue;const path=svgCached(edgeCache,n.id,'path',svg);usedEdges.add(n.id);path.setAttribute('d','M '+x1+' '+y1+' L '+x2+' '+y2);path.setAttribute('class',n.type+' '+channelOf(n));path.setAttribute('stroke-width',DASH_STYLE.width);if(n.type==='plan')path.setAttribute('stroke-dasharray',DASH_STYLE.dash+' '+DASH_STYLE.gap);else path.removeAttribute('stroke-dasharray')}
  pruneSvg(ringCache,usedRings,live);pruneSvg(edgeCache,usedEdges,live);const note=document.getElementById('filterNote'),summary=filterSummary();if(note.textContent!==summary)note.textContent=summary;
- const fits=positionDetail();document.getElementById('status').textContent=fits?(fitLimited?'Минимальный читаемый масштаб · переместите карту для обзора':'Пузырьков: '+visible.length+' · '+Math.round(scale*100)+'% · tap — детали · двойной tap — ветка'):'Нет свободной области для деталей: уменьшите масштаб или переместите карту.'
+ const fits=positionDetail();document.getElementById('status').textContent=fits?(fitLimited?'Минимальный читаемый масштаб · переместите карту для обзора':'Узлов: '+visible.length+' · '+Math.round(scale*100)+'% · '+({details:'детали',titles:'заголовки',icons:'иконки',circles:'круги',lines:'линии'})[stage]+' · tap — детали · двойной tap — ветка'):'Нет свободной области для деталей: уменьшите масштаб или переместите карту.'
 }
 function zoom(f,cx,cy){cancelCamera();const old=scale;scale=Math.min(5,Math.max(minimumScale(),scale*f));pan.x=cx-(cx-pan.x)*scale/old;pan.y=cy-(cy-pan.y)*scale/old;paint()}
 viewport.addEventListener('wheel',e=>{e.preventDefault();gate.cancel();const r=viewport.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0012),e.clientX-r.left,e.clientY-r.top)},{passive:false});

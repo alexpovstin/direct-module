@@ -60,3 +60,10 @@
 /* v16: final cascade, explicit visual hierarchy. The same order is assigned when constructing each node. */
 .node > .node-icon,.node > img.node-thumb{order:0;flex-shrink:0}.node > h2{order:1}.node > .label{order:2}
 .node.icon-only .node-icon{width:48%;height:48%;flex:0 0 48%}.node .node-icon svg{pointer-events:none}
+
+/* v17: global level-of-detail, one viewport state controls every node. */
+#viewport[data-lod="titles"] .node .label,#viewport[data-lod="icons"] .node h2,#viewport[data-lod="icons"] .node .label,#viewport[data-lod="circles"] .node h2,#viewport[data-lod="circles"] .node .label,#viewport[data-lod="lines"] .node h2,#viewport[data-lod="lines"] .node .label{display:none!important}
+#viewport[data-lod="icons"] .node .node-icon{width:48%;height:48%;flex:0 0 48%;margin:0}#viewport[data-lod="icons"] .node.has-thumb img.node-thumb{width:82%;height:82%;flex:0 0 82%;margin:0}
+#viewport[data-lod="circles"] .node .node-icon,#viewport[data-lod="circles"] .node img.node-thumb,#viewport[data-lod="circles"] .node .exp,#viewport[data-lod="lines"] .node .node-icon,#viewport[data-lod="lines"] .node img.node-thumb,#viewport[data-lod="lines"] .node .exp{display:none!important}
+#viewport[data-lod="lines"] .node{background:transparent!important;box-shadow:none!important;border:0!important}
+.landing-card{display:block;border:1px solid #b9ceda;border-radius:10px;padding:12px;margin:9px 0;background:#f4f9fd;color:#215f9c;text-decoration:none}
