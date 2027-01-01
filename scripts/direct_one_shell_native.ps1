@@ -7,7 +7,6 @@ $RuntimeB64='__RUNTIME_B64__'
 $RuntimeSha='__RUNTIME_SHA256__'
 $Deadline='__NOT_AFTER_UTC__'
 $ManifestSha='__ORIGINAL_MANIFEST_SHA__'
-$ReportSha='__ORIGINAL_REPORT_SHA__'
 $InputSha='__APPROVED_INPUT_SHA__'
 $PlanSha='__APPROVED_PLAN_SHA__'
 $NameB64='__APPROVED_NAME_B64__'
@@ -19,7 +18,7 @@ try{
   $step='expired'
   if([DateTime]::UtcNow -gt [DateTime]::Parse($Deadline).ToUniversalTime()){Block 'expired'}
   $step='runtime_invalid'
-  foreach($h in @($RuntimeSha,$ManifestSha,$ReportSha,$InputSha,$PlanSha)){
+  foreach($h in @($RuntimeSha,$ManifestSha,$InputSha,$PlanSha)){
     if($h -cnotmatch '^[a-f0-9]{64}$'){Block $step}
   }
   if($RuntimeB64.Length -gt 500000 -or $RuntimeB64 -notmatch '^[A-Za-z0-9+/=]+$'){Block $step}
@@ -59,9 +58,21 @@ try{
     if((Get-FileHash -LiteralPath $m -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $ManifestSha){$hits+=,$e}
   }
   if($hits.Count -ne 1){Block 'capture_ambiguous'}
+  $selectedManifest=Join-Path $hits[0] 'manifest.json'
+  Private $selectedManifest $false
+  if((Get-Item -LiteralPath $selectedManifest).Length -ne 2343){Block 'capture_mismatch'}
+  $manifestBytes=[IO.File]::ReadAllBytes($selectedManifest)
+  $digest=[Security.Cryptography.SHA256]::Create()
+  try{$actualSha=([BitConverter]::ToString($digest.ComputeHash($manifestBytes))).Replace('-','').ToLowerInvariant()}finally{$digest.Dispose()}
+  if($manifestBytes.Length -ne 2343 -or $actualSha -cne $ManifestSha){Block 'capture_mismatch'}
+  $mm=[Text.Encoding]::UTF8.GetString($manifestBytes)|ConvertFrom-Json
+  if($mm.schema_version -ne 1 -or $mm.source -cne 'direct_readonly_local_evidence' -or $mm.result -cne 'partial' -or $mm.raw_responses -ne 7 -or $mm.transfer_authorized -isnot [bool] -or $mm.transfer_authorized -ne $false -or @($mm.files).Count -ne 17){Block 'capture_mismatch'}
+  $rr=@($mm.files|Where-Object {$_.name -ceq 'capture-report.json'})
+  if($rr.Count -ne 1 -or $rr[0].sha256 -cnotmatch '^[a-f0-9]{64}$' -or ($rr[0].bytes -isnot [int] -and $rr[0].bytes -isnot [long]) -or $rr[0].bytes -lt 1 -or $rr[0].bytes -gt 100000){Block 'capture_mismatch'}
+  $ReportSha=[string]$rr[0].sha256
   $capture=Join-Path $hits[0] 'capture-report.json'
   Private $capture $false
-  if((Get-Item -LiteralPath $capture).Length -gt 100000 -or (Get-FileHash -LiteralPath $capture -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ReportSha){Block 'capture_mismatch'}
+  if((Get-Item -LiteralPath $capture).Length -ne $rr[0].bytes -or (Get-FileHash -LiteralPath $capture -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ReportSha){Block 'capture_mismatch'}
   $step='private_storage_failed'
   $stage=Join-Path $tests ('ecositi-one-shell-'+[guid]::NewGuid().ToString('N'))
   $ds=[Security.AccessControl.DirectorySecurity]::new()
