@@ -425,3 +425,5 @@ SHA/CI и ручная приёмка отдельно фиксируются в
 Предыдущий v20 HEAD 56cf70d38d32b0c9079c5c41ad6ec8e7c8f91e81 CI 53065089254 success. v21 approved: centered name, sibling emoji, visual focus bounds, dense adaptive rest, modal passports and independent states. Private original local logo, 98 nodes + 5 previews/2 assets stable. Node suite and private syntax/geometry PASS; real browser/touch pending. v20 preserved, no live changes.
 
 Предыдущий v21 HEAD a9f1a6564f9e99c498b4ac8705cf4adcafad4804 CI 53070854956 success. v22: authentic private mark only, transparent fixed icon, settings carousel and adjustable readable floor/rest length, card cleanup. Node full PASS, private actual 98 count/5 ads/2 refs/syntax/geometry PASS; browser/touch pending. v21 and v20 preserved; no external changes.
+
+Предыдущий v22 HEAD 990aedebdf10517ef19ca411e67d8ea0653cd4ba CI 53072864050 success. v23 narrow settings swipe fix: parent auto, native child pan-x, visible section controls, scroll/keyboard sync. Actual source/unchanged core data/physics and navigation mock PASS, actual browser/touch pending. v22 preserved, no other changes.
