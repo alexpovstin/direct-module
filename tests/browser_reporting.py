@@ -376,12 +376,17 @@ def test_campaign_mindmap_review(local_panel):
             assert page.locator("#edges path.plan").count() >= 1
     page.locator("#fit").click()
 
+    page.locator("#settingsButton").click()
+    expect(page.locator("#mapSettings")).to_be_visible()
+    expect(page.locator(".settings-sector")).to_have_count(4)
+    assert page.evaluate("getComputedStyle(document.querySelector('.settings-carousel')).scrollSnapType.includes('x')")
     page.locator("#inertia").fill("0")
     page.evaluate("() => startInertia({vx:1,vy:0,time:performance.now()},performance.now())")
     assert page.evaluate("inertiaRaf === 0")
     page.locator("#inertia").fill("100")
     page.evaluate("() => startInertia({vx:1,vy:0,time:performance.now()},performance.now())")
     assert page.evaluate("inertiaRaf !== 0")
+    page.locator("#closeSettings").click()
     page.locator("#fit").click()
     assert page.evaluate("inertiaRaf === 0")
 
