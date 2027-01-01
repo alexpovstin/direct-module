@@ -380,3 +380,20 @@ Python 3.12.16 passed, полный набор и Windows/реальный snaps
 ревизии не проверены локально. Точный CI новой ветки — в #14. Никаких
 сетевых запросов Яндекса, записи кабинета, merge, deploy или Local Agent
 в этом этапе. См. [инструкцию](docs/AUDIENCE_INVENTORY.md).
+
+
+### 01.01.2027 · #14: проект сравнения пересечений по доказанной геометрии
+
+База 7e8aa4684b266c17574db3303bb0d3082c321075, CI 53078542189 success
+Windows/Linux; реальный импорт [8271567608](https://github.com/alexpovstin/Cloud-Dispatcher/issues/12#issuecomment-8271567608)
+17/17 ready, 7 few_data; crosswalk [8271994876](https://github.com/alexpovstin/Cloud-Dispatcher/issues/12#issuecomment-8271994876)
+17 exact unique labels same client, Audience ID ≠ Direct GoalID. Новый
+`audience_intersection` проверяет уже сохранённые raw+SHA и 1:1 labels,
+формирует только локальный sendable=false проект ANY(3д/30) AND NONE(6д/7)
+vs ANY(6д/7) на геозонах с одинаковой явной геометрией. Ни сравнение
+названий, ни арифметика ID не заменяют контур/GoalID. Если геометрия
+отсутствует или неоднозначна — только blocked counts, no plan. Reach и
+overlap неизвестны, regular отдельно. 9 целевых синтетических tests
+passed Py3.12.16 in-memory, точная штатная проверка в CI. Реальные
+файлы не читались, никаких запросов к API или ПК, записи, merge/deploy.
+[Инструкция](docs/AUDIENCE_INTERSECTION.md).
