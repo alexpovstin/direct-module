@@ -12,8 +12,10 @@ from direct_module.campaign_shell_actual import (
     NativeApi,
     authorized_plan,
     execute,
+    legacy_name_collision,
     minimum,
     package_from_report,
+    preflight,
 )
 from direct_module.campaign_shell_review import ShellRejected, encode, review, sha
 
@@ -193,3 +195,66 @@ class ActualShellTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertEqual(len(list(self.path.glob("*.bin"))), 1)
         self.assertNotIn(b"synthetic-token", list(self.path.glob("*.json"))[0].read_bytes())
+
+
+class LegacyCatalogNames(unittest.TestCase):
+    def setUp(self):
+        self.pack, self.plan = fixture()
+
+    def legacy_api(self, value):
+        api = FakeApi(self.plan)
+        original = api.get
+
+        def get(service, params):
+            result = original(service, params)
+            if service == "campaigns" and params["SelectionCriteria"] == {}:
+                result["Campaigns"].append({"Id": 120, "Name": value, "State": "ARCHIVED"})
+            return result
+        api.get = get
+        return api
+
+    def test_existing_legacy_whitespace_and_format_only(self):
+        for value in (" Legacy ", "Legacy\u00a0Name", "Legacy\u200bName",
+                      "Legacy\nName", "Legacy\u0085Name", "Legacy\u202eName"):
+            with self.subTest(value=ascii(value)):
+                api = self.legacy_api(value)
+                ids, _ = preflight(api, self.plan, "synthetic", lambda: NOW)
+                self.assertIn(120, ids)
+                self.assertNotIn("add", api.calls)
+
+    def test_legacy_collision_all_normal_forms(self):
+        for value in (" Synthetic New Search ", "Synthetic\u00a0New Search",
+                      "Syn\u200bthetic\u200bNew Sear\u200bch", "Synthetic\nNew Search",
+                      "Ｓynthetic New Search", "Synthetic\u202e New Search"):
+            with self.subTest(value=ascii(value)):
+                api = self.legacy_api(value)
+                with self.assertRaisesRegex(ShellRejected, "duplicate_name"):
+                    preflight(api, self.plan, "synthetic", lambda: NOW)
+                self.assertNotIn("add", api.calls)
+        self.assertTrue(legacy_name_collision("Cafe\u0301", "Café"))
+        self.assertFalse(legacy_name_collision("SyntheticNew Search", "Synthetic New Search"))
+
+    def test_unhandled_legacy_categories_block(self):
+        values = (("Legacy\x00Name", "legacy_control"), ("Legacy\x1cName", "legacy_control"),
+                  ("Legacy\ud800Name", "legacy_surrogate"), ("Legacy\u0378Name", "legacy_unassigned"),
+                  ("Legacy\ue000Name", "legacy_private"), (" \u200b ", "legacy_name_empty"),
+                  ("", "legacy_name_shape"), (42, "legacy_name_shape"), ("x"*256, "legacy_name_shape"))
+        for value, reason in values:
+            with self.subTest(reason=reason):
+                api = self.legacy_api(value)
+                with self.assertRaisesRegex(ShellRejected, reason):
+                    preflight(api, self.plan, "synthetic", lambda: NOW)
+                self.assertNotIn("add", api.calls)
+
+    def test_outgoing_and_known_three_remain_strict(self):
+        for value in (" Synthetic ", "Synthetic\u00a0New Search", "Synthetic\u200bNew Search",
+                      "Synthetic\nNew Search"):
+            with self.subTest(value=ascii(value)):
+                pack = copy.deepcopy(self.pack)
+                pack["name"] = value
+                with self.assertRaisesRegex(ShellRejected, "invalid_name"):
+                    review(pack)
+                pack = copy.deepcopy(self.pack)
+                pack["existing_campaigns"][0]["Name"] = value
+                with self.assertRaisesRegex(ShellRejected, "invalid_name"):
+                    review(pack)

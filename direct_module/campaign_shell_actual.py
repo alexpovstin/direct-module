@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from stat import FILE_ATTRIBUTE_REPARSE_POINT
@@ -90,8 +91,66 @@ def minimum(result):
     return int(v)
 
 
+def canonical_name_forms(value):
+    """Comparison only: exact casefold/whitespace, canonical and compatibility forms."""
+    keys = set()
+    for before in (value, unicodedata.normalize("NFC", value), unicodedata.normalize("NFKC", value)):
+        folded = before.casefold()
+        for after in (folded, unicodedata.normalize("NFC", folded), unicodedata.normalize("NFKC", folded)):
+            key = " ".join(after.split())
+            if key:
+                keys.add(key)
+    return keys
+
+
+def legacy_name_keys(value):
+    """Read-only legacy catalog comparison; never used to set or approve an outgoing name."""
+    need(isinstance(value, str) and 0 < len(value) <= 255, "legacy_name_shape")
+    special = False
+    removed = []
+    spaced = []
+    for ch in value:
+        category = unicodedata.category(ch)
+        if category == "Cf":
+            # Formatting characters can visually disappear or act as a boundary.
+            special = True
+            spaced.append(" ")
+            continue
+        if category == "Cc":
+            need(ch in "\t\n\r\v\f\x85", "legacy_control")
+        elif category == "Cs":
+            raise ShellRejected("legacy_surrogate")
+        elif category == "Cn":
+            raise ShellRejected("legacy_unassigned")
+        elif category == "Co":
+            raise ShellRejected("legacy_private")
+        elif not ch.isprintable():
+            need(category in {"Zs", "Zl", "Zp"} and ch.isspace(), "legacy_unprintable")
+        if not ch.isprintable():
+            special = True
+        removed.append(ch)
+        spaced.append(ch)
+    without = "".join(removed)
+    need(bool(without.strip()), "legacy_name_empty")
+    forms = canonical_name_forms(value) | canonical_name_forms(without) | canonical_name_forms("".join(spaced))
+    need(bool(forms), "legacy_name_empty")
+    # Compact checks on *special* input also cover arbitrary mixtures of removed and
+    # space-replaced invisible marks. They deliberately overblock ambiguous visual duplicates.
+    compact = {key.replace(" ", "") for key in forms} if special else set()
+    return forms, compact
+
+
+def legacy_name_collision(value, approved):
+    name_key(approved)  # Keep the proposal's strict, existing validation unchanged.
+    approved_forms = canonical_name_forms(approved)
+    forms, compact = legacy_name_keys(value)
+    return bool(forms & approved_forms or compact & {key.replace(" ", "") for key in approved_forms})
+
+
 def catalog(api, plan):
     rows, seen, offset = [], set(), 0
+    name = plan["operation"]["body"]["params"]["Campaigns"][0]["Name"]
+    name_key(name)
     for _ in range(3):
         data = api.get("campaigns", {"SelectionCriteria": {}, "FieldNames": CAT_FIELDS,
                                     "Page": {"Limit": 100, "Offset": offset}})
@@ -102,7 +161,7 @@ def catalog(api, plan):
         for row in page:
             need(isinstance(row, dict) and set(row) == set(CAT_FIELDS) and positive(row["Id"])
                  and row["Id"] not in seen and row["State"] in STATES, "catalog_incomplete")
-            name_key(row["Name"])
+            need(not legacy_name_collision(row["Name"], name), "duplicate_name")
             seen.add(row["Id"])
             rows.append(row)
         if "LimitedBy" not in data:
@@ -115,8 +174,6 @@ def catalog(api, plan):
     by_id = {r["Id"]: r for r in rows}
     for old in plan["existing_campaigns"]:
         need(by_id.get(old["Id"]) == {k: old[k] for k in CAT_FIELDS}, "existing_changed")
-    name = plan["operation"]["body"]["params"]["Campaigns"][0]["Name"]
-    need(all(name_key(r["Name"]) != name_key(name) for r in rows), "duplicate_name")
     return rows
 
 
