@@ -370,3 +370,15 @@ https://github.com/alexpovstin/Cloud-Dispatcher/issues/12#issuecomment-825458941
 
 ## 01.01.2027 — #14 read-only capture
 Independent branch from 4f6f099d. Scoped importer, local-only raw/report and image/creative metadata, never mutates Direct or production DB. 9 synthetic test functions/cases passed in-memory against exact source; runtime Ruff and first-party test import lint passed. Live compatibility not checked; exact CI and owner's coordinated Local Agent trial pending. See docs/CAMPAIGN_READONLY_CAPTURE.md. No merge/deploy.
+
+
+## 01.01.2027 — #14 / PR19 fresh native capture wrapper
+Base 153dd600e2c28d62df6048f3c7dd49e65c94eaff, CI 53056876882 success.
+New one-time reviewed Windows wrapper uses same exact 3-account-campaign
+scope, existing local DB read-only/DPAPI, CurrentUser explicit owner protected unique output (native CREATE_NEW),
+strict report whitelist. Bounded raw stream cap 20/10MB/30MB, no replay,
+partial byte/shape preservation, exact allowlisted package manifest with
+transfer_authorized=false; original strict capture and field coverage reused.
+6 mocked in-memory tests passed Python 3.12.16; native PS and actual snapshot
+not tested, exact mandatory CI pending. No new API/Local Agent dispatch,
+transfer, writes, merge or deploy. [Instructions](docs/DIRECT_FRESH_CAPTURE.md).
