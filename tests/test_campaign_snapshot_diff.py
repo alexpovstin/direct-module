@@ -1,9 +1,11 @@
 import hashlib
 import json
-import unittest
 import tempfile
+import unittest
 from pathlib import Path
-from direct_module.campaign_snapshot_diff import reconcile, main
+
+from direct_module.campaign_snapshot_diff import main, reconcile
+
 
 def encode(x):
     return json.dumps(x).encode()
@@ -51,25 +53,33 @@ class SnapshotDiffTests(unittest.TestCase):
     def test_same_count_different_id(self):
         r,p,m=fixture()
         r["ads"][0]["Id"]=999
-        with self.assertRaisesRegex(ValueError,"exact entity ID"): run(r,p,m,synthetic=True)
+        with self.assertRaisesRegex(ValueError,"exact entity ID"):
+            run(r,p,m,synthetic=True)
 
     def test_parent_mismatch(self):
         r,p,m=fixture()
         r["ads"][0]["AdGroupId"]=11
-        with self.assertRaisesRegex(ValueError,"ad parent mismatch"): run(r,p,m,synthetic=True)
+        with self.assertRaisesRegex(ValueError,"ad parent mismatch"):
+            run(r,p,m,synthetic=True)
 
     def test_wrong_hash(self):
-        r,p,m=fixture();p["raw_sha256"]="0"*64
-        with self.assertRaisesRegex(ValueError,"SHA mismatch"): reconcile(encode(r),encode(p),encode(m),synthetic=True)
+        r,p,m=fixture()
+        p["raw_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"SHA mismatch"):
+            reconcile(encode(r),encode(p),encode(m),synthetic=True)
 
     def test_synthetic_explicit(self):
         r,p,m=fixture()
-        with self.assertRaisesRegex(ValueError,"source not allowed"): run(r,p,m)
+        with self.assertRaisesRegex(ValueError,"source not allowed"):
+            run(r,p,m)
 
     def test_cli_and_partial_source(self):
-        r,p,m=fixture();p["source"]="actual_api_readonly_partial"
+        r,p,m=fixture()
+        p["source"]="actual_api_readonly_partial"
         with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder); raw=encode(r);p["raw_sha256"]=hashlib.sha256(raw).hexdigest()
+            root=Path(folder)
+            raw=encode(r)
+            p["raw_sha256"]=hashlib.sha256(raw).hexdigest()
             for k,v in (("raw",raw),("report",encode(p)),("manifest",encode(m))):
                 (root/k).write_bytes(v)
             args=[v for k in ("raw","report","manifest","output") for v in ("--"+k,str(root/k))]
@@ -80,10 +90,14 @@ class SnapshotDiffTests(unittest.TestCase):
             self.assertEqual(main(args),2) # exclusive output
 
     def test_duplicate_and_proposal_with_id(self):
-        r,p,m=fixture();r["ads"][1]["Id"]=r["ads"][0]["Id"]
-        with self.assertRaisesRegex(ValueError,"duplicate ID"): run(r,p,m,synthetic=True)
-        r,p,m=fixture();m["proposals"][0]["ad_id"]=20
-        with self.assertRaisesRegex(ValueError,"proposal must not"): run(r,p,m,synthetic=True)
+        r,p,m=fixture()
+        r["ads"][1]["Id"]=r["ads"][0]["Id"]
+        with self.assertRaisesRegex(ValueError,"duplicate ID"):
+            run(r,p,m,synthetic=True)
+        r,p,m=fixture()
+        m["proposals"][0]["ad_id"]=20
+        with self.assertRaisesRegex(ValueError,"proposal must not"):
+            run(r,p,m,synthetic=True)
 
 if __name__=="__main__":
     unittest.main()
