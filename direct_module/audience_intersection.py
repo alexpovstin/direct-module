@@ -5,7 +5,15 @@ import math
 import sys
 from pathlib import Path
 
-from .audience_inventory import InventoryRejected, analyze, mode_for, need, positive, read_json, row_map
+from .audience_inventory import (
+    InventoryRejected,
+    analyze,
+    mode_for,
+    need,
+    positive,
+    read_json,
+    row_map,
+)
 
 SHORT = "condition_3_of_30"
 FREQUENT = "condition_6_of_7"
