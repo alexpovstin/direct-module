@@ -375,3 +375,12 @@ def test_campaign_mindmap_review(local_panel):
             assert page.locator("#rings circle:visible").count() == 0
             assert page.locator("#edges path.plan").count() >= 1
     page.locator("#fit").click()
+
+    page.locator("#inertia").fill("0")
+    page.evaluate("() => startInertia({vx:1,vy:0,time:performance.now()},performance.now())")
+    assert page.evaluate("inertiaRaf === 0")
+    page.locator("#inertia").fill("100")
+    page.evaluate("() => startInertia({vx:1,vy:0,time:performance.now()},performance.now())")
+    assert page.evaluate("inertiaRaf !== 0")
+    page.locator("#fit").click()
+    assert page.evaluate("inertiaRaf === 0")

@@ -257,6 +257,22 @@ function visualEdge(a,b,stage){
  if(stage==="lines")return [a.x,a.y,b.x,b.y];
  return [a.x+ux*a.r,a.y+uy*a.r,b.x-ux*b.r,b.y-uy*b.r]
 }
+function focusedFloor(w,h,overview,minD,visibleMinD){
+ return Math.max(minZoomFor(w,h,overview,minD),Math.min(5,12/(Math.max(1,visibleMinD)*TYPE_SCALE.h1)+.0001))
+}
+// Pan inertia is a camera operation in screen px, never a body force.
+function inertiaStep(vx,vy,dt,strength){
+ if(!(strength>0)||Math.hypot(vx,vy)<.018||dt<=0)return {dx:0,dy:0,vx:0,vy:0,done:true};
+ const tau=75+strength*2.7,decay=Math.exp(-Math.min(dt,48)/tau),factor=(1-decay)*tau;
+ const nx=vx*decay,ny=vy*decay;
+ return {dx:vx*factor,dy:vy*factor,vx:nx,vy:ny,done:Math.hypot(nx,ny)<.018}
+}
+function panVelocity(previous,p,now){
+ const dt=now-previous.time;if(dt<2)return previous;
+ if(dt>100)return {x:p.x,y:p.y,time:now,vx:0,vy:0};
+ let vx=(p.x-previous.x)/dt,vy=(p.y-previous.y)/dt;const speed=Math.hypot(vx,vy);if(speed>2.5){vx*=2.5/speed;vy*=2.5/speed}
+ return {x:p.x,y:p.y,time:now,vx:.25*previous.vx+.75*vx,vy:.25*previous.vy+.75*vy}
+}
 function cameraFor(bounds,w,h,padding,minZoom){
  if(!bounds)return {scale:1,pan:{x:w/2,y:h/2},fullyFits:true};
  const raw=rawFit(bounds,w,h,padding),z=Math.min(5,Math.max(minZoom,raw));
@@ -389,12 +405,13 @@ const isPreview=n=>Boolean(adImageContext(n));
 function warm(frames=100){energy=Math.max(energy,frames);if(!raf)raf=requestAnimationFrame(loop)}
 function loop(){raf=0;if(energy>0||drag?.active){const frameStart=performance.now();stepPhysics(.85);if(performance.now()-frameStart<FRAME_BUDGET_MS)stepPhysics(.85);if(followOverview){const target=cameraTarget(visible.map(n=>n.id));scale=target.scale;pan.x=target.pan.x;pan.y=target.pan.y}paint();energy=Math.max(0,energy-1);if(energy>0||drag?.active)raf=requestAnimationFrame(loop)}}
 function screen(p){return{x:pan.x+p.x*scale,y:pan.y+p.y*scale}}
-let cameraRaf=0,fitGeneration=0,fitLimited=false,overviewMode=false,followOverview=false,focusIds=null;
+let cameraRaf=0,fitGeneration=0,fitLimited=false,overviewMode=false,followOverview=false,focusIds=null,inertiaRaf=0,inertiaStrength=45;
 function minimumScale(){
  const r=viewport.getBoundingClientRect();return overviewFloor(treeBounds(visible.map(n=>n.id)),r.width,r.height)
 }
-function cancelCamera(){followOverview=false;fitLimited=false;fitGeneration++;if(cameraRaf){cancelAnimationFrame(cameraRaf);cameraRaf=0}}
-function cameraTarget(ids,padding=34){const r=viewport.getBoundingClientRect(),minD=Math.min(...ids.map(id=>sizeOf(byId.get(id)).w)),floor=overviewMode?minimumScale():minZoomFor(r.width,r.height,treeBounds(overviewIds()),minD);return cameraFor(treeBounds(ids),r.width,r.height,padding,floor)}
+function cancelInertia(){if(inertiaRaf){cancelAnimationFrame(inertiaRaf);inertiaRaf=0}}
+function cancelCamera(){cancelInertia();followOverview=false;fitLimited=false;fitGeneration++;if(cameraRaf){cancelAnimationFrame(cameraRaf);cameraRaf=0}}
+function cameraTarget(ids,padding=34){const r=viewport.getBoundingClientRect(),minD=Math.min(...ids.map(id=>sizeOf(byId.get(id)).w)),floor=overviewMode?minimumScale():focusedFloor(r.width,r.height,treeBounds(overviewIds()),minD,Math.min(...visible.map(n=>sizeOf(n).w)));return cameraFor(treeBounds(ids),r.width,r.height,padding,floor)}
 function setCamera(target){scale=target.scale;pan.x=target.pan.x;pan.y=target.pan.y;paint()}
 function fitVisible(){cancelCamera();overviewMode=true;followOverview=true;const target=cameraTarget(visible.map(n=>n.id));fitLimited=!target.fullyFits;setCamera(target)}
 function animateFit(ids){
@@ -439,6 +456,12 @@ function paint(){
  pruneSvg(ringCache,usedRings,live);pruneSvg(edgeCache,usedEdges,live);const note=document.getElementById('filterNote'),summary=filterSummary();if(note.textContent!==summary)note.textContent=summary;
  const fits=positionDetail();document.getElementById('status').textContent=fits?(fitLimited?'Минимальный читаемый масштаб · переместите карту для обзора':'Узлов: '+visible.length+' · '+Math.round(scale*100)+'% · '+({details:'детали',titles:'заголовки',icons:'иконки',circles:'круги',lines:'линии'})[stage]+' · tap — детали · двойной tap — ветка'):'Нет свободной области для деталей: уменьшите масштаб или переместите карту.'
 }
+function startInertia(sample,now){
+ cancelInertia();if(!sample||now-sample.time>90||inertiaStrength===0)return;
+ let vx=sample.vx,vy=sample.vy,last=now;const start=now;
+ function frame(t){inertiaRaf=0;if(pointers.size||t-start>1100)return;const q=inertiaStep(vx,vy,t-last,inertiaStrength);last=t;vx=q.vx;vy=q.vy;pan.x+=q.dx;pan.y+=q.dy;paint();if(!q.done)inertiaRaf=requestAnimationFrame(frame)}
+ if(Math.hypot(vx,vy)>=.018)inertiaRaf=requestAnimationFrame(frame)
+}
 function zoom(f,cx,cy){cancelCamera();const old=scale;scale=Math.min(5,Math.max(minimumScale(),scale*f));pan.x=cx-(cx-pan.x)*scale/old;pan.y=cy-(cy-pan.y)*scale/old;paint()}
 viewport.addEventListener('wheel',e=>{e.preventDefault();gate.cancel();const r=viewport.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0012),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 let pointers=new Map(),gesture=null,pinchUsed=false;
@@ -448,7 +471,7 @@ viewport.addEventListener('pointerdown',e=>{
  if(e.pointerType==='mouse'&&e.button!==0)return;
  cancelCamera();const p=point(e);pointers.set(e.pointerId,p);try{viewport.setPointerCapture(e.pointerId)}catch{}
  if(pointers.size>=2){gate.cancel();closeDetail();releaseDrag();pinchUsed=true;gesture=makePinch();warm(100);e.preventDefault();return}
- pinchUsed=false;const id=e.target.closest('.node')?.dataset.id,plus=!!e.target.closest('.exp');gesture={type:'single',p,px:pan.x,py:pan.y,id,plus,moved:false};
+ pinchUsed=false;const id=e.target.closest('.node')?.dataset.id,plus=!!e.target.closest('.exp');gesture={type:'single',p,px:pan.x,py:pan.y,id,plus,moved:false,velocity:{x:p.x,y:p.y,time:performance.now(),vx:0,vy:0}};
  if(id&&!plus){const b=bodies.get(id);drag={id,active:false,x:b.x,y:b.y}}else{gate.cancel();if(!plus)closeDetail()}
 });
 viewport.addEventListener('pointermove',e=>{
@@ -458,7 +481,7 @@ viewport.addEventListener('pointermove',e=>{
  if(!gesture.moved&&Math.hypot(dx,dy)>(e.pointerType==='touch'?6:3)){gesture.moved=true;gate.cancel();closeDetail()}
  if(!gesture.moved||gesture.plus)return;
  if(drag){drag.active=true;const b=bodies.get(drag.id);b.x=drag.x+dx/scale;b.y=drag.y+dy/scale;b.vx=b.vy=0;warm(10)}
- else{pan.x=gesture.px+dx;pan.y=gesture.py+dy;paint()}
+ else{gesture.velocity=panVelocity(gesture.velocity,p,performance.now());pan.x=gesture.px+dx;pan.y=gesture.py+dy;paint()}
 });
 function endPointer(e){
  if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
@@ -467,15 +490,17 @@ function endPointer(e){
  const g=gesture;
  if(drag?.active){releaseDrag();warm(210)}
  else if(g?.id&&!g.moved){releaseDrag();if(g.plus)openCollapsed(g.id);else gate.tap(g.id)}
+ else if(g?.moved&&!g.id&&!g.plus&&!pointers.size)startInertia(g.velocity,performance.now());
  if(!pointers.size){gesture=null;releaseDrag()}
 }
 viewport.addEventListener('pointerup',endPointer);viewport.addEventListener('pointercancel',endPointer);viewport.addEventListener('dblclick',e=>e.preventDefault());
-document.addEventListener('pointerdown',e=>{if(!e.target.closest('#detail')&&!e.target.closest('.node')&&detailEl.classList.contains('open'))closeDetail()});
+document.addEventListener('pointerdown',e=>{cancelInertia();if(!e.target.closest('#detail')&&!e.target.closest('.node')&&detailEl.classList.contains('open'))closeDetail()});
 function centerZoom(f){const r=viewport.getBoundingClientRect();zoom(f,r.width/2,r.height/2)}
 document.getElementById('minus').onclick=()=>centerZoom(.82);document.getElementById('plus').onclick=()=>centerZoom(1.22);document.getElementById('fit').onclick=()=>{fitVisible()};
 function initial(){cancelCamera();overviewMode=false;focusIds=null;gate.cancel();closeDetail();opened=new Set([rootId]);bodies.clear();releaseDrag();rootHome={x:0,y:0};collect();settle(100);render();fitVisible();warm(70)}
 document.getElementById('home').onclick=()=>{gate.cancel();closeDetail();resetRootBranch();render();warm(100);animateFit(overviewIds())};document.getElementById('fold').onclick=()=>{gate.cancel();closeDetail();resetRootBranch();render();warm(100);animateFit(overviewIds())};
 document.getElementById('reset').onclick=initial;
+document.getElementById('inertia').oninput=e=>{cancelInertia();inertiaStrength=Number(e.target.value);document.getElementById('inertiaValue').textContent=inertiaStrength+'%'};
 document.getElementById('all').onclick=()=>{if(filterAllowed.size>500){document.getElementById('status').textContent='Больше 500 узлов: используйте фильтр или раскрывайте ветки по одной';return}gate.cancel();closeDetail();byId.forEach(n=>{if(filteredChildren(n).length&&filterAllowed.has(n.id))opened.add(n.id)});collect();render();fitVisible();warm(200)};
 document.getElementById('viewFilter').onchange=e=>{gate.cancel();closeDetail();cancelCamera();changeFilter(e.target.value);render();warm(100);document.getElementById('filterNote').textContent=filterSummary();if(visible.length===1)animateFit([rootId])};
 function resize(){const wasOverview=followOverview;cancelCamera();viewport.style.top=document.getElementById('head').offsetHeight+'px';if(wasOverview&&visible.length){fitVisible();return}if(visible.length&&scale<minimumScale()){const r=viewport.getBoundingClientRect();zoom(1,r.width/2,r.height/2)}else paint()}window.addEventListener('resize',resize);

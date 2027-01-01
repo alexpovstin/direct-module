@@ -67,3 +67,6 @@
 #viewport[data-lod="circles"] .node .node-icon,#viewport[data-lod="circles"] .node img.node-thumb,#viewport[data-lod="circles"] .node .exp,#viewport[data-lod="lines"] .node .node-icon,#viewport[data-lod="lines"] .node img.node-thumb,#viewport[data-lod="lines"] .node .exp{display:none!important}
 #viewport[data-lod="lines"] .node{background:transparent!important;box-shadow:none!important;border:0!important}
 .landing-card{display:block;border:1px solid #b9ceda;border-radius:10px;padding:12px;margin:9px 0;background:#f4f9fd;color:#215f9c;text-decoration:none}
+
+/* v18: adjustable camera inertia, no body force change. */
+.inertia-control{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#496578;white-space:nowrap}.inertia-control input{width:80px;max-width:22vw}.inertia-control output{min-width:28px}
