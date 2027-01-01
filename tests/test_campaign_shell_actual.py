@@ -7,7 +7,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from direct_module.campaign_shell_actual import (
-    CONFIRM, REVIEW_REV, NativeApi, authorized_plan, execute, minimum, package_from_report,
+    CONFIRM,
+    REVIEW_REV,
+    NativeApi,
+    authorized_plan,
+    execute,
+    minimum,
+    package_from_report,
 )
 from direct_module.campaign_shell_review import ShellRejected, encode, review, sha
 

@@ -3,13 +3,26 @@ import argparse
 import json
 import re
 import sys
-from stat import FILE_ATTRIBUTE_REPARSE_POINT
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from stat import FILE_ATTRIBUTE_REPARSE_POINT
 
 from .campaign_shell_review import (
-    FIELDS, MOSCOW, ShellRejected, day, decode, encode, existing_rows, hex_value,
-    name_key, need, observed_shell, pairs, positive, review, sha,
+    FIELDS,
+    MOSCOW,
+    ShellRejected,
+    day,
+    decode,
+    encode,
+    existing_rows,
+    hex_value,
+    name_key,
+    need,
+    observed_shell,
+    pairs,
+    positive,
+    review,
+    sha,
 )
 from .capture_private_files import make_private_dir, write_private
 
