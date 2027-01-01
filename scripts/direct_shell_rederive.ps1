@@ -99,11 +99,12 @@ try{
   $step='review_failed'
   # Pure offline calculation: no service, DB, token, reservation, network or writer invocation.
   $source=@'
-import sys,json
+import sys,json,base64
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 from direct_module.campaign_shell_review import decode,encode,review,sha
-report_file,report_sha,manifest_sha,name,input_sha=sys.argv[2:]
+report_file,report_sha,manifest_sha,name_b64,input_sha=sys.argv[2:]
+name=base64.b64decode(name_b64,validate=True).decode('utf-8')
 with Path(report_file).open("rb") as f:
     raw=f.read(100001)
 assert len(raw)<=100000 and sha(raw)==report_sha
@@ -117,17 +118,17 @@ assert plan["source_package_sha256"]==input_sha and digest==sha(encode(plan))
 assert plan["sendable"] is False and plan["live_write_enabled"] is False and plan["remote_calls"]==0
 assert plan["net_microunits"]==983600000 and plan["operation"]["service"]=="campaigns"
 assert plan["operation"]["body"]["method"]=="add" and len(plan["operation"]["body"]["params"]["Campaigns"])==1
-print("REPORT "+json.dumps({"operation":"one_shell_review","result":"verified","reason":"ok","input_match":True,"canonical_match":True,"plan_a":digest[:32],"plan_b":digest[32:],"remote_calls":0,"attempted":False},separators=(",",":")))
+print("REPORT "+json.dumps({"operation":"one_shell_review","result":"verified","reason":"ok","input_match":True,"canonical_match":True,"input_a":input_sha[:32],"input_b":input_sha[32:],"plan_a":digest[:32],"plan_b":digest[32:],"remote_calls":0,"attempted":False},separators=(",",":")))
 '@
   $diag=Join-Path $stage 'local-diagnostic.txt'
   $ErrorActionPreference='Continue'
-  $output=@(& $python -I -B -c $source $runtime $capture $ReportSha $ManifestSha $name $InputSha 2>$diag)
+  $output=@($source| & $python -I -B - $runtime $capture $ReportSha $ManifestSha $NameB64 $InputSha 2>$diag)
   $exitCode=$LASTEXITCODE;$ErrorActionPreference='Stop'
   if($exitCode -ne 0 -or $output.Count -ne 1 -or [string]$output[0] -notmatch '^REPORT (.{1,4096})$'){Block $step}
   $obj=$Matches[1] | ConvertFrom-Json
-  $allowed=@('operation','result','reason','input_match','canonical_match','plan_a','plan_b','remote_calls','attempted')
+  $allowed=@('operation','result','reason','input_match','canonical_match','input_a','input_b','plan_a','plan_b','remote_calls','attempted')
   $keys=@($obj.PSObject.Properties.Name)
-  if($keys.Count -ne $allowed.Count -or @($keys|Where-Object {$_ -cnotin $allowed}).Count -ne 0 -or $obj.operation -cne 'one_shell_review' -or $obj.result -cne 'verified' -or $obj.reason -cne 'ok' -or $obj.input_match -isnot [bool] -or $obj.input_match -ne $true -or $obj.canonical_match -isnot [bool] -or $obj.canonical_match -ne $true -or $obj.plan_a -cnotmatch '^[a-f0-9]{32}$' -or $obj.plan_b -cnotmatch '^[a-f0-9]{32}$' -or ($obj.remote_calls -isnot [int] -and $obj.remote_calls -isnot [long]) -or $obj.remote_calls -ne 0 -or $obj.attempted -isnot [bool] -or $obj.attempted -ne $false){Block 'review_report_invalid'}
+  if($keys.Count -ne $allowed.Count -or @($keys|Where-Object {$_ -cnotin $allowed}).Count -ne 0 -or $obj.operation -cne 'one_shell_review' -or $obj.result -cne 'verified' -or $obj.reason -cne 'ok' -or $obj.input_match -isnot [bool] -or $obj.input_match -ne $true -or $obj.canonical_match -isnot [bool] -or $obj.canonical_match -ne $true -or $obj.input_a -cnotmatch '^[a-f0-9]{32}$' -or $obj.input_b -cnotmatch '^[a-f0-9]{32}$' -or ($obj.input_a+$obj.input_b) -cne $InputSha -or $obj.plan_a -cnotmatch '^[a-f0-9]{32}$' -or $obj.plan_b -cnotmatch '^[a-f0-9]{32}$' -or ($obj.remote_calls -isnot [int] -and $obj.remote_calls -isnot [long]) -or $obj.remote_calls -ne 0 -or $obj.attempted -isnot [bool] -or $obj.attempted -ne $false){Block 'review_report_invalid'}
   Write-Output ('REPORT '+($obj|ConvertTo-Json -Compress))
   exit 0
 }catch{Block $step}

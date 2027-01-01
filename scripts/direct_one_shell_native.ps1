@@ -99,11 +99,18 @@ try{
   if([DateTime]::UtcNow -gt [DateTime]::Parse($Deadline).ToUniversalTime()){Block $step}
   $step='python_started_unknown'
   $env:DIRECT_MODULE_DB=$db;$env:PYTHONDONTWRITEBYTECODE='1'
-  # Exact arguments passed independently; no injected Python code or credentials in command line.
-  $source="import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('direct_module.campaign_shell_actual',run_name='__main__')"
+  # Native Windows PowerShell -c can strip quotes. Send ASCII program text via stdin.
+  $source=@'
+import sys,runpy,base64
+sys.path.insert(0,sys.argv.pop(1))
+i=sys.argv.index('--name-b64')
+name=base64.b64decode(sys.argv[i+1],validate=True).decode('utf-8')
+sys.argv[i:i+2]=['--name',name]
+runpy.run_module('direct_module.campaign_shell_actual',run_name='__main__')
+'@
   $diag=Join-Path $stage 'local-diagnostic.txt'
   $ErrorActionPreference='Continue'
-  $output=@(& $python -I -B -c $source $runtime --capture-report $capture --out $out --report-sha $ReportSha --manifest-sha $ManifestSha --name $name --review-day '2027-01-01' --hold-start '2027-01-09' --input-sha $InputSha --plan-sha $PlanSha --confirm 'CREATE ONE SEARCH SHELL ONLY' 2>$diag)
+  $output=@($source| & $python -I -B - $runtime --capture-report $capture --out $out --report-sha $ReportSha --manifest-sha $ManifestSha --name-b64 $NameB64 --review-day '2027-01-01' --hold-start '2027-01-09' --input-sha $InputSha --plan-sha $PlanSha --confirm 'CREATE ONE SEARCH SHELL ONLY' 2>$diag)
   $exitCode=$LASTEXITCODE;$ErrorActionPreference='Stop'
   if($exitCode -ne 0 -or $output.Count -ne 1 -or [string]$output[0] -notmatch '^REPORT (.{1,4096})$'){throw 'unknown'}
   $obj=$Matches[1] | ConvertFrom-Json
