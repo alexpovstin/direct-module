@@ -412,3 +412,7 @@ by synthetic_apply, PR16 writer gate unchanged. 9 in-memory tests, 1 isolated
 filesystem journal test deferred to mandatory exact CI. No real data/add/API,
 merge/deploy. Owner separately approves real preflight and exact shell payload.
 [Instructions](docs/SINGLE_SHELL_REVIEW.md).
+
+
+## #14: one-shell guarded executable review
+- Isolated actual-shell review: once-only native guard and synthetic tests. Real dispatch, state and acceptance not yet verified; no merge. See [SINGLE_SHELL_ACTUAL.md](docs/SINGLE_SHELL_ACTUAL.md).
