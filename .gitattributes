@@ -1,0 +1,3 @@
+# Byte-exact synthetic capture fixtures are hashed by the writer gate.
+examples/campaign-single-search-capture-report-synthetic.json -text
+examples/campaign-single-search-capture-raw-synthetic.json -text

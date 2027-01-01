@@ -148,3 +148,17 @@ def test_capture_binding(single):
         validate_capture(package, 900005, CAPTURE_REPORT.read_bytes(), CAPTURE_RAW.read_bytes(), actual=True)
     with pytest.raises(DraftRejected):
         validate_capture(package, 999999, CAPTURE_REPORT.read_bytes(), CAPTURE_RAW.read_bytes())
+
+def test_capture_fixture_preserves_exact_bytes(single):
+    from direct_module.campaign_live_draft import validate_capture
+
+    package = single[0]
+    report = CAPTURE_REPORT.read_bytes()
+    raw = CAPTURE_RAW.read_bytes()
+    assert b"\r\n" not in report and b"\r\n" not in raw
+    assert validate_capture(package, 900005, report, raw) == "synthetic"
+    with pytest.raises(DraftRejected, match="capture review hash mismatch"):
+        validate_capture(package, 900005, report.replace(b"\n", b"\r\n"), raw)
+    with pytest.raises(DraftRejected, match="raw capture hash mismatch"):
+        validate_capture(package, 900005, report, raw.replace(b"\n", b"\r\n"))
+
