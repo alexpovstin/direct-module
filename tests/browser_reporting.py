@@ -384,3 +384,16 @@ def test_campaign_mindmap_review(local_panel):
     assert page.evaluate("inertiaRaf !== 0")
     page.locator("#fit").click()
     assert page.evaluate("inertiaRaf === 0")
+
+    for width in (390, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.evaluate("detail(byId.get(rootId))")
+        expect(page.locator("#detail")).to_be_visible()
+        assert page.evaluate("viewport.inert && headEl.inert")
+        assert page.evaluate("""() => {const r=detailEl.getBoundingClientRect(), m=[r.top,r.left,innerWidth-r.right,innerHeight-r.bottom];return Math.max(...m)-Math.min(...m)<1.1}""")
+        page.locator("#detailContent h2").click()
+        expect(page.locator("#detail")).to_be_hidden()
+        assert page.evaluate("!viewport.inert && !headEl.inert")
+        page.evaluate("detail(byId.get(rootId))")
+        page.keyboard.press("Escape")
+        expect(page.locator("#detail")).to_be_hidden()

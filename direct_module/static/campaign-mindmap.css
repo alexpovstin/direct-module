@@ -70,3 +70,8 @@
 
 /* v18: adjustable camera inertia, no body force change. */
 .inertia-control{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#496578;white-space:nowrap}.inertia-control input{width:80px;max-width:22vw}.inertia-control output{min-width:28px}
+
+/* v19: one read-only modal and uniform safe-area padding. */
+#detailBackdrop{position:fixed;inset:0;display:none;background:#142b4147;backdrop-filter:blur(4px);z-index:39;touch-action:none}#detailBackdrop.open{display:block}
+#detail{--detail-gap:max(12px,env(safe-area-inset-top,0px),env(safe-area-inset-right,0px),env(safe-area-inset-bottom,0px),env(safe-area-inset-left,0px));position:fixed;inset:var(--detail-gap)!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;margin:0;padding:16px;z-index:40;overscroll-behavior:contain;touch-action:pan-y;overflow:auto;background:white;border-radius:16px;box-shadow:0 12px 40px #173a5155}
+#detail .dtop{position:sticky;top:-16px;background:#fff;padding:12px 0;gap:8px;flex-wrap:wrap;z-index:1;border-bottom:1px solid #e3ebf0}.detail-state{font-size:13px;font-weight:650;border-radius:16px;padding:5px 10px;color:#526677;background:#edf2f5}.detail-state[data-state=play]{background:#e5f6ea;color:#146b35}.detail-state[data-state=pause]{background:#fff0ca;color:#8a5a00}.detail-state[data-state=off]{background:#fbe5e8;color:#a52d3a}.detail-state[data-state=plan]{background:#e8efff;color:#365fa5}#detail .dtop button{margin-left:auto}#detail h2{font-size:clamp(20px,4vw,30px)}

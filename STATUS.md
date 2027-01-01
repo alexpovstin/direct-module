@@ -417,3 +417,5 @@ SHA/CI и ручная приёмка отдельно фиксируются в
 Предыдущий v16 HEAD b9187cfecdd16cd6857d3f857e267c8ce058f9aa push CI 53060405437 success. v17: global LOD, persistent dashed edges/full topology, finite overview lower stop, DOM budget reduction, project landing cards. Node regression PASS, 98 private count stable; private v16 untouched. Browser opt-in unexecuted. Rectangle petals/aspect ratio remain next separately accepted scope; no live writes/deploy/merge.
 
 Предыдущий v17 HEAD 88cca0227203a25166bf65a6d6fb1a0ecf2733b7 CI 53061730197 success. v18 отдельно: inertia pan only, focus readability, all overview unchanged. Node full suite PASS, private 98 count & syntax PASS, browser/touch pending. v17 preserved, no live operations.
+
+Предыдущий v18 HEAD c7e72686e92f7705aae5b30ac54bf2ef0925117d push CI 53061930420 success. v19 core: distinguishable icon floor + explicit pan, clean canvas labels, inertia 300, modal. Private 98 count/syntax and pure checks Node PASS; repo suite V8 shim PASS, actual Node process disconnected, browser/touch pending. v18 preserved. Preview rectangles and full actual ad preview separate next scope. No live operations.
